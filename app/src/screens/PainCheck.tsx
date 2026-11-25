@@ -5,7 +5,6 @@ import { PushToggle } from '../components/PushToggle';
 import { PAIN_LEVELS, painCategory, painColors } from '../domain/painScale';
 import type { PainLevel } from '../domain/types';
 import { useLang } from '../i18n/LangContext';
-import { reportReading } from '../push/api';
 import { useStore } from '../storage/StoreContext';
 
 type Step = { kind: 'pick' } | { kind: 'confirm'; level: PainLevel } | { kind: 'saved'; level: PainLevel; at: number };
@@ -29,7 +28,6 @@ export function PainCheck() {
   const save = (level: PainLevel) => {
     const at = Date.now();
     store.addReading(level, at);
-    void reportReading();
     setStep({ kind: 'saved', level, at });
   };
 

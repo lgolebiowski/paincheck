@@ -4,13 +4,15 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { LangProvider } from './i18n/LangContext';
 import { StoreProvider } from './storage/StoreContext';
-import { createStore } from './storage/store';
+import { api, patientId } from './api/instance';
+import { createStore, startSync } from './storage/store';
 import { registerServiceWorker } from './push/subscription';
 import './index.css';
 
 void registerServiceWorker();
 
-const store = createStore();
+const store = createStore({ api, patientId });
+startSync(store);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

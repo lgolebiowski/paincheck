@@ -7,7 +7,7 @@ import { computeHistory, type DoseView, type HistoryModel } from '../domain/hist
 import type { DrugCode } from '../domain/types';
 import { useLang } from '../i18n/LangContext';
 import { fill, type Strings } from '../i18n/strings';
-import { reportDose } from '../push/api';
+import { patientId } from '../api/instance';
 import { usePatientData, useStore } from '../storage/StoreContext';
 
 const X0 = 28;
@@ -213,11 +213,7 @@ export function History() {
 
         <section aria-label="Reminders" style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12, padding: 14 }}><PushToggle /></section>
 
-        <StaffPanel t={t} onDose={(drug, by) => {
-          const at = Date.now();
-          store.addDose(drug, by, at);
-          void reportDose(drug, at);
-        }} onReset={() => store.resetToSample()} />
+        <StaffPanel t={t} onDose={(drug, by) => store.addDose(drug, by)} onReset={() => store.resetToSample()} deviceId={patientId.slice(-6)} />
       </div>
     </Shell>
   );
@@ -325,7 +321,7 @@ function Legend({ swatch, children }: { swatch: React.CSSProperties; children: R
   );
 }
 
-function StaffPanel({ t, onDose, onReset }: { t: Strings; onDose: (d: DrugCode, by: string) => void; onReset: () => void }) {
+function StaffPanel({ t, onDose, onReset, deviceId }: { t: Strings; onDose: (d: DrugCode, by: string) => void; onReset: () => void; deviceId: string }) {
   const [drug, setDrug] = useState<DrugCode>('P');
   const [by, setBy] = useState('214');
   const h = t.history;
@@ -334,6 +330,7 @@ function StaffPanel({ t, onDose, onReset }: { t: Strings; onDose: (d: DrugCode, 
       <div>
         <h2 id="staff-title" style={{ margin: 0, fontSize: 16, lineHeight: '22px', fontWeight: 600 }}>{h.staffTitle}</h2>
         <p style={{ margin: 0, fontSize: 13, color: '#525252' }}>{h.staffHint}</p>
+        <p style={{ margin: 0, fontSize: 12, color: '#737373' }}>{h.deviceLabel} …{deviceId}</p>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <select aria-label="Drug" value={drug} onChange={(e) => setDrug(e.target.value as DrugCode)} style={{ height: 44, borderRadius: 10, border: '1px solid #d4d4d4', padding: '0 8px', fontSize: 15, flex: '1 1 160px' }}>

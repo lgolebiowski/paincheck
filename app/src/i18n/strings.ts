@@ -22,7 +22,7 @@ export interface Strings {
     logTitle: string; dayFilter: string; all: string;
     pain: string; afterDose: string; respAfter: string; scheduled: string; confirmed: string; staff: string;
     empty: string;
-    staffTitle: string; staffHint: string; staffGive: string; staffId: string; resetSample: string;
+    staffTitle: string; staffHint: string; staffGive: string; staffId: string; resetSample: string; deviceLabel: string;
   };
   labels: [string, string, string, string, string];
   descs: [string, string, string, string, string];
@@ -65,9 +65,9 @@ const en: Strings = {
     logTitle: 'Timeline', dayFilter: 'Show day', all: 'All',
     pain: 'Pain', afterDose: '{c} since dose', respAfter: '{r} min after pain {p}',
     scheduled: 'Scheduled', confirmed: 'patient confirmed', staff: 'RN',
-    empty: 'No readings yet.',
+    empty: 'No readings yet. Record your pain on the main screen.',
     staffTitle: 'Staff: record a dose', staffHint: 'Prototype control. Logs a dose given now.', staffGive: 'Given now',
-    staffId: 'Staff ID', resetSample: 'Reset to sample data',
+    staffId: 'Staff ID', resetSample: 'Load sample data (replaces my records)', deviceLabel: 'This device:',
   },
   labels: ['No pain', 'Mild', 'Moderate', 'Severe', 'Worst possible'],
   descs: ['no pain', 'mild pain', 'moderate pain', 'severe pain', 'worst possible pain'],
@@ -110,9 +110,9 @@ const pl: Strings = {
     logTitle: 'Oś czasu', dayFilter: 'Pokaż dzień', all: 'Wszystkie',
     pain: 'Ból', afterDose: '{c} od podania leku', respAfter: '{r} min po zgłoszeniu bólu {p}',
     scheduled: 'Planowo', confirmed: 'potwierdzone przez pacjenta', staff: 'Piel.',
-    empty: 'Brak odczytów.',
+    empty: 'Brak odczytów. Oceń ból na ekranie głównym.',
     staffTitle: 'Personel: zapisz dawkę', staffHint: 'Element prototypu. Zapisuje dawkę podaną teraz.', staffGive: 'Podano teraz',
-    staffId: 'Nr personelu', resetSample: 'Przywróć dane przykładowe',
+    staffId: 'Nr personelu', resetSample: 'Wczytaj dane przykładowe (zastępuje moje zapisy)', deviceLabel: 'To urządzenie:',
   },
   labels: ['Brak bólu', 'Łagodny', 'Umiarkowany', 'Silny', 'Najgorszy możliwy'],
   descs: ['brak bólu', 'łagodny ból', 'umiarkowany ból', 'silny ból', 'najgorszy możliwy ból'],

@@ -1,3 +1,4 @@
+import { api } from '../api/instance';
 import type { Lang } from '../domain/types';
 
 export type PushState = 'unsupported' | 'denied' | 'off' | 'on';
@@ -34,19 +35,12 @@ export async function enablePush(lang: Lang): Promise<PushState> {
   if (!pushSupported()) return 'unsupported';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
-  const keyRes = await fetch('/api/push/key');
-  if (!keyRes.ok) throw new Error('Reminder server unavailable');
-  const { publicKey } = (await keyRes.json()) as { publicKey: string };
+  const publicKey = await api.pushKey();
   const reg = await navigator.serviceWorker.ready;
   const sub =
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
-  const res = await fetch('/api/push/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), lang }),
-  });
-  if (!res.ok) throw new Error('Could not register for reminders');
+  await api.subscribe(sub.toJSON(), lang);
   return 'on';
 }
 
@@ -54,11 +48,7 @@ export async function disablePush(): Promise<PushState> {
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
   if (sub) {
-    await fetch('/api/push/unsubscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ endpoint: sub.endpoint }),
-    }).catch(() => {});
+    await api.unsubscribe(sub.endpoint).catch(() => {});
     await sub.unsubscribe();
   }
   return 'off';
@@ -70,9 +60,5 @@ export async function syncPushLanguage(lang: Lang): Promise<void> {
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
   if (!sub) return;
-  await fetch('/api/push/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), lang }),
-  }).catch(() => {});
+  await api.subscribe(sub.toJSON(), lang).catch(() => {});
 }

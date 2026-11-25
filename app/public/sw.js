@@ -14,7 +14,7 @@ self.addEventListener('push', (event) => {
       tag: 'pain-check-reminder',
       renotify: true,
       requireInteraction: true,
-      data: { url: data.url || '/' },
+      data: { url: data.url || '/', patientId: data.patientId || '' },
       // Action buttons are not shown on iOS; tapping the notification still opens the app.
       actions: [{ action: 'snooze', title: data.snoozeLabel || 'In 10 min' }],
     }),
@@ -24,7 +24,9 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'snooze') {
-    event.waitUntil(fetch('/api/reminders/snooze', { method: 'POST' }).catch(() => {}));
+    const pid = (event.notification.data && event.notification.data.patientId) || '';
+    // The service worker has no access to app storage, so the server put the patient id in the notification.
+    event.waitUntil(pid ? fetch('/api/reminders/snooze', { method: 'POST', headers: { 'x-patient-id': pid } }).catch(() => {}) : Promise.resolve());
     return;
   }
   const url = (event.notification.data && event.notification.data.url) || '/';

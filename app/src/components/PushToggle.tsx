@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLang } from '../i18n/LangContext';
-import { sendTestPush } from '../push/api';
+import { api } from '../api/instance';
 import { disablePush, enablePush, getPushState, type PushState } from '../push/subscription';
 
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -46,7 +46,7 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
         {state === 'off' && <button type="button" disabled={busy} style={btn} onClick={() => run(() => enablePush(lang))}>{p.enable}</button>}
         {state === 'on' && !compact && (
           <>
-            <button type="button" disabled={busy} style={btn} onClick={() => void sendTestPush()}>{p.test}</button>
+            <button type="button" disabled={busy} style={btn} onClick={() => void api.testPush().catch(() => setError(true))}>{p.test}</button>
             <button type="button" disabled={busy} style={btn} onClick={() => run(disablePush)}>{p.disable}</button>
           </>
         )}

@@ -28,10 +28,10 @@ export function sampleData(): PatientData {
   const doses: Dose[] = [];
   for (const { date, day } of DAYS) {
     for (const [time, level] of day.readings) {
-      readings.push({ id: `seed-r-${date[2]}-${time}`, at: at(date, time), level });
+      readings.push({ id: `seed-r-${date[2]}-${time.replace(':', '')}`, at: at(date, time), level });
     }
     for (const [time, drug, by] of day.doses) {
-      doses.push({ id: `seed-d-${date[2]}-${time}`, at: at(date, time), drug, by });
+      doses.push({ id: `seed-d-${date[2]}-${time.replace(':', '')}`, at: at(date, time), drug, by });
     }
   }
   return { readings, doses };
