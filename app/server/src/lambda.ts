@@ -5,18 +5,18 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyStructuredResultV2, LambdaFunctionURLEvent } from 'aws-lambda';
 import * as webpush from 'web-push';
 import { createDynamoRepo, type VapidKeys } from './dynamo';
-import { createRouter } from './router';
+import { RecordsService } from './records';
+import { createRouter, MAX_BODY_BYTES } from './router';
 import { DEFAULT_REMINDER_DELAY_MS, ReminderService } from './reminders';
 import { createSender } from './sender';
 
 /** Event the function sends to itself (asynchronously) to deliver a reminder when it is due. */
-interface FireEvent { action: 'fire'; reminderId: string }
+interface FireEvent { action: 'fire'; patientId: string; reminderId: string }
 
 const TABLE = required('TABLE_NAME');
 const FUNCTION_NAME = required('AWS_LAMBDA_FUNCTION_NAME');
 const ORIGIN_SECRET = process.env.ORIGIN_SECRET ?? '';
 const SUBJECT = process.env.VAPID_SUBJECT ?? 'https://localhost';
-const MAX_BODY_BYTES = 10_000;
 
 function required(name: string): string {
   const v = process.env[name];
@@ -39,7 +39,7 @@ function getVapid(): Promise<VapidKeys> {
   return vapidPromise;
 }
 
-const service: ReminderService = new ReminderService({
+const reminders: ReminderService = new ReminderService({
   repo,
   delayMs: Number(process.env.REMINDER_DELAY_MS ?? DEFAULT_REMINDER_DELAY_MS),
   send: async (sub, payload) => {
@@ -47,13 +47,13 @@ const service: ReminderService = new ReminderService({
     await createSender(webpush, { subject: SUBJECT, ...vapid })(sub, payload);
   },
   // Hand off to a fresh invocation that sleeps until due, so this request can return immediately.
-  dispatch: async (r) => {
-    const event: FireEvent = { action: 'fire', reminderId: r.id };
+  dispatch: async (patientId, r) => {
+    const event: FireEvent = { action: 'fire', patientId, reminderId: r.id };
     await lambda.send(new InvokeCommand({ FunctionName: FUNCTION_NAME, InvocationType: 'Event', Payload: JSON.stringify(event) }));
   },
 });
 
-const route = createRouter(service, async () => (await getVapid()).publicKey);
+const route = createRouter({ reminders, records: new RecordsService(repo, reminders) }, async () => (await getVapid()).publicKey);
 
 const json = (statusCode: number, body?: unknown): APIGatewayProxyStructuredResultV2 => ({
   statusCode,
@@ -77,7 +77,9 @@ async function handleHttp(event: LambdaFunctionURLEvent): Promise<APIGatewayProx
     try { body = JSON.parse(raw); } catch { return json(400, { error: 'invalid json' }); }
   }
   try {
-    const res = await route({ method: event.requestContext.http.method, path: event.rawPath, body });
+    const res = await route({
+      method: event.requestContext.http.method, path: event.rawPath, body, patientId: event.headers['x-patient-id'] ?? null,
+    });
     return json(res.status, res.body);
   } catch (e) {
     console.error('request failed', e);
@@ -87,7 +89,7 @@ async function handleHttp(event: LambdaFunctionURLEvent): Promise<APIGatewayProx
 
 export async function handler(event: LambdaFunctionURLEvent | FireEvent): Promise<APIGatewayProxyStructuredResultV2 | void> {
   if ('action' in event && event.action === 'fire') {
-    await service.fire(event.reminderId);
+    await reminders.fire(event.patientId, event.reminderId);
     return;
   }
   return handleHttp(event as LambdaFunctionURLEvent);

@@ -1,5 +1,6 @@
-export type Lang = 'en' | 'pl';
-export type DrugCode = 'P' | 'M';
+import type { Dose, DrugCode, Lang, PatientData, Reading } from '../../src/domain/types';
+
+export type { Dose, DrugCode, Lang, PatientData, Reading };
 
 export interface StoredSubscription {
   endpoint: string;
@@ -16,9 +17,16 @@ export interface PendingReminder {
   drug?: DrugCode;
 }
 
-export interface Db {
+/** Everything stored for one patient (one app instance). */
+export interface PatientRecord {
   subscriptions: StoredSubscription[];
   reminders: PendingReminder[];
+  readings: Reading[];
+  doses: Dose[];
+}
+
+export interface Db {
+  patients: Record<string, PatientRecord>;
 }
 
 export interface PushPayload {
@@ -28,6 +36,8 @@ export interface PushPayload {
   url: string;
   /** Label for the notification's snooze action button. */
   snoozeLabel: string;
+  /** Lets the service worker (which has no app storage) snooze for the right patient. */
+  patientId: string;
 }
 
 /** Error shape thrown by web-push when the push service rejects a request. */

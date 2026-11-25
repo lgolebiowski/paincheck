@@ -5,6 +5,7 @@ import express from 'express';
 import * as webpush from 'web-push';
 import { createApp } from './app';
 import { createDbStore } from './db';
+import { RecordsService } from './records';
 import { createFileRepo } from './repo';
 import { DEFAULT_REMINDER_DELAY_MS, ReminderService } from './reminders';
 import { createSender } from './sender';
@@ -29,16 +30,18 @@ function loadVapid(): { publicKey: string; privateKey: string } {
 const vapid = loadVapid();
 const send = createSender(webpush, { subject: process.env.VAPID_SUBJECT ?? 'https://localhost', ...vapid });
 
-const service: ReminderService = new ReminderService({
-  repo: createFileRepo(createDbStore(join(DATA_DIR, 'db.json'))),
+const repo = createFileRepo(createDbStore(join(DATA_DIR, 'db.json')));
+const reminders: ReminderService = new ReminderService({
+  repo,
   send,
   delayMs: Number(process.env.REMINDER_DELAY_MS ?? DEFAULT_REMINDER_DELAY_MS),
   // In-process: wait for the due time, then send.
-  dispatch: async (r) => void service.fire(r.id).catch((e) => console.error('fire failed', e)),
+  dispatch: async (patientId, r) => void reminders.fire(patientId, r.id).catch((e) => console.error('fire failed', e)),
 });
-void service.resumePending();
+// Re-arm reminders that were pending when this process last stopped.
+for (const { patientId, reminder } of repo.listAllReminders()) void reminders.fire(patientId, reminder.id).catch((e) => console.error('fire failed', e));
 
-const app = createApp(service, vapid.publicKey);
+const app = createApp({ reminders, records: new RecordsService(repo, reminders) }, vapid.publicKey);
 
 const dist = resolve(here, '../../dist');
 if (existsSync(dist)) {

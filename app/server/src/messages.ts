@@ -6,7 +6,7 @@ const DRUG: Record<Lang, Record<DrugCode, string>> = {
 };
 
 /** Builds the localized reminder. `delayMs` is the real dose→reminder delay, so the text never lies about it. */
-export function reminderPayload(lang: Lang, drug: DrugCode | undefined, delayMs: number): PushPayload {
+export function reminderPayload(patientId: string, lang: Lang, drug: DrugCode | undefined, delayMs: number): PushPayload {
   const minutes = Math.round(delayMs / 60_000);
   const tap = lang === 'pl' ? 'Dotknij, aby ocenić ból w skali od 0 do 10.' : 'Tap to record your pain level from 0 to 10.';
   let body: string;
@@ -24,5 +24,6 @@ export function reminderPayload(lang: Lang, drug: DrugCode | undefined, delayMs:
     body,
     url: '/',
     snoozeLabel: lang === 'pl' ? 'Za 10 min' : 'In 10 min',
+    patientId,
   };
 }

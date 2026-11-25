@@ -1,30 +1,32 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Db } from './types';
+import type { Db, PatientRecord } from './types';
 
 export interface DbStore {
   get(): Db;
+  /** The patient's record, created empty on first use. */
+  patient(id: string): PatientRecord;
   save(): void;
 }
 
-const empty = (): Db => ({ subscriptions: [], reminders: [] });
+const emptyRecord = (): PatientRecord => ({ subscriptions: [], reminders: [], readings: [], doses: [] });
 
 /** In-memory object persisted atomically to a JSON file. Pass null path for memory-only (tests). */
 export function createDbStore(path: string | null): DbStore {
-  let db = empty();
+  let db: Db = { patients: {} };
   if (path) {
     try {
       const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<Db>;
-      db = {
-        subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
-        reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
-      };
+      if (parsed.patients && typeof parsed.patients === 'object') db = { patients: parsed.patients };
     } catch {
-      // Missing or corrupt file: start empty.
+      // Missing, corrupt or pre-isolation file: start empty.
     }
   }
   return {
     get: () => db,
+    patient(id) {
+      return (db.patients[id] ??= emptyRecord());
+    },
     save() {
       if (!path) return;
       mkdirSync(dirname(path), { recursive: true });
