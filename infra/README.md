@@ -4,7 +4,7 @@ Region `eu-central-1`. One stack, `PaincheckStack`:
 
 - **S3** (private, via CloudFront OAC) + **CloudFront** serving the built frontend; extension-less paths rewrite to `index.html` (SPA routes).
 - **CloudFront `/api/*` → Lambda Function URL**, so the app keeps calling same-origin `/api`. CloudFront adds an `x-origin-verify` secret header which the Lambda checks.
-- **Lambda** (Node 22, arm64) running `app/server/src/lambda.ts`, and a **DynamoDB** on-demand table (subscriptions, pending reminders, VAPID keys).
+- **Lambda** (Node 22, arm64) running `app/server/src/lambda.ts`, and a **DynamoDB** on-demand table (per patient: readings, doses, push subscriptions, pending reminders; plus the shared VAPID keys).
 
 ## Reminder timing
 `reminderDelaySeconds` (default **20**) is the dose → push delay. The Lambda that handles a dose invokes *itself* asynchronously; that invocation sleeps until due, re-checks DynamoDB (so cancel/snooze win), then sends. Because it sleeps inside Lambda, the stack refuses delays over 45 s. For the real 30-minute delay, replace the self-invoke with EventBridge Scheduler.
@@ -18,7 +18,7 @@ Region `eu-central-1`. One stack, `PaincheckStack`:
     npm run destroy         # POC: also deletes the table and bucket contents
 
 ## Caveats
-- **No authentication.** Anyone with the site URL can call the API (subscribe, log doses, trigger test pushes). The origin header only stops people hitting the Function URL directly, and it is visible in the CloudFormation template.
+- **Patient isolation, not authentication.** Data is partitioned by a secret per-device patient ID (`P#<id>` partition key), so one patient's requests can only reach their own partition. There are no logins yet, and anyone with the URL can still create a patient and log doses for themselves. The origin header only stops people hitting the Function URL directly, and it is visible in the CloudFormation template.
 - The Function URL is public (`AuthType NONE`): CloudFront OAC cannot sign browser POSTs without a client-computed body hash.
 - The **VAPID private key is stored in the DynamoDB table** (created on first use). Move it to Secrets Manager before real use.
 - iOS push needs `vapidSubject` set to a real `mailto:`/`https:` contact (default is `https://localhost`, which Apple rejects), plus the app added to the Home Screen.
