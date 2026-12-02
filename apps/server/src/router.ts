@@ -1,3 +1,6 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { parsePatientLabel } from '@paincheck/shared/domain/patient';
+import type { PatientsService } from './patients';
 import type { RecordsService } from './records';
 import type { ReminderService } from './reminders';
 import type { DrugCode, Dose, Lang, PatientData, Reading, StoredSubscription } from './types';
@@ -8,6 +11,16 @@ export interface ApiRequest {
   body: unknown;
   /** Value of the `x-patient-id` header, if any. It is the patient's secret: whoever holds it can use their data. */
   patientId: string | null;
+  /** Value of the `x-staff-key` header, if any. Staff routes (`/api/staff/*`) require it. */
+  staffKey: string | null;
+}
+
+export interface RouterDeps {
+  reminders: ReminderService;
+  records: RecordsService;
+  patients: PatientsService;
+  /** The shared staff key, or null when staff access is not set up (staff routes then answer 503). */
+  getStaffKey: () => Promise<string | null>;
 }
 export interface ApiResponse { status: number; body?: unknown }
 export type Router = (req: ApiRequest) => Promise<ApiResponse>;
@@ -66,18 +79,46 @@ function parseData(body: unknown, now: number): PatientData | null {
   return { readings: readings as Reading[], doses: doses as Dose[] };
 }
 
+/** Constant-time comparison; hashing first makes the inputs equal length. */
+function sameSecret(given: string, expected: string): boolean {
+  const digest = (s: string) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
 /** Framework-free API, shared by the local Express server and the Lambda handler. */
 export function createRouter(
-  deps: { reminders: ReminderService; records: RecordsService },
+  deps: RouterDeps,
   getPublicKey: () => Promise<string>,
   now: () => number = Date.now,
 ): Router {
-  const { reminders, records } = deps;
-  return async ({ method, path, body, patientId }) => {
+  const { reminders, records, patients, getStaffKey } = deps;
+
+  /** Staff routes: the shared staff key is checked before the route is even looked up. */
+  async function staffRoute(route: string, body: unknown, staffKey: string | null): Promise<ApiResponse> {
+    const expected = await getStaffKey();
+    if (!expected) return { status: 503, body: { error: 'staff access is not configured' } };
+    if (!staffKey || !sameSecret(staffKey, expected)) return { status: 401, body: { error: 'missing or invalid staff key' } };
+    const b = isObj(body) ? body : {};
+
+    switch (route) {
+      case 'GET /api/staff/patients':
+        return { status: 200, body: { patients: await patients.list() } };
+      case 'POST /api/staff/patients': {
+        const label = parsePatientLabel(b.label);
+        if (!label) return bad('invalid label');
+        return { status: 201, body: await patients.add(label) };
+      }
+      default:
+        return { status: 404, body: { error: 'not found' } };
+    }
+  }
+
+  return async ({ method, path, body, patientId, staffKey }) => {
     const route = `${method.toUpperCase()} ${path.replace(/\/+$/, '')}`;
 
     if (route === 'GET /api/push/key') return { status: 200, body: { publicKey: await getPublicKey() } };
     if (!route.includes('/api/')) return { status: 404, body: { error: 'not found' } };
+    if (path.startsWith('/api/staff/')) return staffRoute(route, body, staffKey);
 
     // Every other endpoint acts on one patient's data; without a valid id there is nothing to act on.
     if (!isPatientId(patientId)) return { status: 401, body: { error: 'missing or invalid patient id' } };

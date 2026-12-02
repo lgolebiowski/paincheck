@@ -1,50 +1,18 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Lang } from '@paincheck/shared/domain/types';
+import { LangProvider as SharedLangProvider, useLangState, type LangState } from '@paincheck/shared/i18n/LangContext';
 import { syncPushLanguage } from '../push/subscription';
 import { STRINGS, type Strings } from './strings';
 
-const KEY = 'painApp.lang';
-
-function readLang(): Lang {
-  try {
-    const s = window.localStorage.getItem(KEY);
-    if (s === 'en' || s === 'pl') return s;
-  } catch {
-    // ignore
-  }
-  return 'en';
-}
-
-interface LangCtx { lang: Lang; t: Strings; setLang: (l: Lang) => void }
-const Ctx = createContext<LangCtx | null>(null);
+/** Reminders are written in the language the patient picked, so the server is told when it changes. */
+const onLangChange = (l: Lang) => void syncPushLanguage(l);
 
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(readLang);
-
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === KEY && (e.newValue === 'en' || e.newValue === 'pl')) setLangState(e.newValue);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
-
-  const setLang = useCallback((l: Lang) => {
-    try { window.localStorage.setItem(KEY, l); } catch { /* ignore */ }
-    setLangState(l);
-    void syncPushLanguage(l);
-  }, []);
-
-  const value = useMemo(() => ({ lang, t: STRINGS[lang], setLang }), [lang, setLang]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <SharedLangProvider onChange={onLangChange}>{children}</SharedLangProvider>;
 }
 
-export function useLang(): LangCtx {
-  const c = useContext(Ctx);
-  if (!c) throw new Error('useLang must be used inside LangProvider');
-  return c;
+/** The current language, its setter, and this app's strings for it. */
+export function useLang(): LangState & { t: Strings } {
+  const { lang, setLang } = useLangState();
+  return { lang, setLang, t: STRINGS[lang] };
 }

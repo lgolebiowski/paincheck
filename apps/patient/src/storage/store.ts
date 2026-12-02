@@ -1,5 +1,5 @@
 import type { Api } from '../api/client';
-import { ApiError } from '../api/client';
+import { ApiError } from '@paincheck/shared/api/http';
 import { sampleData } from '@paincheck/shared/domain/seed';
 import type { Dose, DrugCode, PainLevel, PatientData, Reading } from '@paincheck/shared/domain/types';
 

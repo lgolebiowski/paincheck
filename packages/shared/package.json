@@ -3,18 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Domain types and pure logic shared by the apps. Consumed as TypeScript source: no build step.",
+  "description": "Domain logic, i18n core, UI pieces and styles shared by the apps. Consumed as TypeScript source: no build step.",
   "exports": {
-    "./domain/*": "./src/domain/*.ts"
+    "./domain/*": "./src/domain/*.ts",
+    "./i18n/core": "./src/i18n/core.ts",
+    "./i18n/LangContext": "./src/i18n/LangContext.tsx",
+    "./components/LangToggle": "./src/components/LangToggle.tsx",
+    "./api/http": "./src/api/http.ts",
+    "./styles/base.css": "./src/styles/base.css"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src"
   },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
     "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.1"

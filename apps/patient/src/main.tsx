@@ -7,7 +7,7 @@ import { StoreProvider } from './storage/StoreContext';
 import { api, patientId } from './api/instance';
 import { createStore, startSync } from './storage/store';
 import { registerServiceWorker } from './push/subscription';
-import './index.css';
+import '@paincheck/shared/styles/base.css';
 
 void registerServiceWorker();
 

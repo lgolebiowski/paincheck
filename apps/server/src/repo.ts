@@ -1,11 +1,16 @@
 import type { DbStore } from './db';
-import type { Dose, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
 
 /**
  * Per-patient storage. Every method is scoped by `patientId`, so one patient can never read or affect another's data.
+ * The exceptions are the staff list of patients (`putPatient`, `listPatients`), which only staff routes use.
  * Implemented by a JSON file (local) and DynamoDB (AWS).
  */
 export interface Repo {
+  /** Adds a patient to the staff list. */
+  putPatient(p: Patient): Promise<void>;
+  /** Every patient staff have added, in no particular order. */
+  listPatients(): Promise<Patient[]>;
   listSubscriptions(patientId: string): Promise<StoredSubscription[]>;
   putSubscription(patientId: string, sub: StoredSubscription): Promise<void>;
   deleteSubscription(patientId: string, endpoint: string): Promise<void>;
@@ -30,6 +35,13 @@ const byAt = <T extends { at: number; id: string }>(a: T, b: T) => a.at - b.at |
 export function createFileRepo(store: DbStore): Repo & { listAllReminders(): { patientId: string; reminder: PendingReminder }[] } {
   const upsert = <T extends { id: string }>(list: T[], item: T): T[] => [...list.filter((x) => x.id !== item.id), item];
   return {
+    async putPatient(p) {
+      store.patient(p.id).profile = p;
+      store.save();
+    },
+    async listPatients() {
+      return Object.values(store.get().patients).flatMap((rec) => (rec.profile ? [rec.profile] : []));
+    },
     async listSubscriptions(p) {
       return [...store.patient(p).subscriptions];
     },

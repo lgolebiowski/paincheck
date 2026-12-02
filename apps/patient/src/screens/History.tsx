@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LangToggle } from '../components/LangToggle';
+import { LangToggle } from '@paincheck/shared/components/LangToggle';
 import { PushToggle } from '../components/PushToggle';
 import { ACCEPTABLE_MAX, DRUG_COLORS, painCategory, painColors } from '@paincheck/shared/domain/painScale';
 import { computeHistory, type DoseView, type HistoryModel } from '@paincheck/shared/domain/history';
 import type { DrugCode } from '@paincheck/shared/domain/types';
 import { useLang } from '../i18n/LangContext';
-import { fill, type Strings } from '../i18n/strings';
+import { fill } from '@paincheck/shared/i18n/core';
+import type { Strings } from '../i18n/strings';
 import { patientId } from '../api/instance';
 import { usePatientData, useStore } from '../storage/StoreContext';
 

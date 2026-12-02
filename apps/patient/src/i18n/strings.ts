@@ -1,8 +1,9 @@
-import type { DrugCode, Lang } from '@paincheck/shared/domain/types';
+import type { Lang } from '@paincheck/shared/domain/types';
+import { CORE_STRINGS, type CoreStrings } from '@paincheck/shared/i18n/core';
 
-export interface Strings {
-  locale: string;
-  common: { langLabel: string; viewHistory: string; back: string };
+/** The patient app's strings: the shared core (locale, pain scale, drugs) plus this app's screens. */
+export interface Strings extends CoreStrings {
+  common: { viewHistory: string; back: string };
   pick: { title: string; sub: string; painLevel: string };
   confirm: { title: string; youChose: string; yes: string; no: string };
   saved: { thanks: string; recorded: string; recordedAt: string; done: string };
@@ -24,15 +25,11 @@ export interface Strings {
     empty: string;
     staffTitle: string; staffHint: string; staffGive: string; staffId: string; resetSample: string; deviceLabel: string;
   };
-  labels: [string, string, string, string, string];
-  descs: [string, string, string, string, string];
-  drugs: Record<DrugCode, { name: string; dose: string; route: string }>;
-  doseWord: (n: number) => string;
 }
 
 const en: Strings = {
-  locale: 'en-AU',
-  common: { langLabel: 'Language', viewHistory: 'View history', back: 'Back to pain check' },
+  ...CORE_STRINGS.en,
+  common: { viewHistory: 'View history', back: 'Back to pain check' },
   pick: {
     title: 'How much pain are you in right now?',
     sub: 'Tap one number. 0 is no pain, 10 is the worst pain possible.',
@@ -69,15 +66,11 @@ const en: Strings = {
     staffTitle: 'Staff: record a dose', staffHint: 'Prototype control. Logs a dose given now.', staffGive: 'Given now',
     staffId: 'Staff ID', resetSample: 'Load sample data (replaces my records)', deviceLabel: 'This device:',
   },
-  labels: ['No pain', 'Mild', 'Moderate', 'Severe', 'Worst possible'],
-  descs: ['no pain', 'mild pain', 'moderate pain', 'severe pain', 'worst possible pain'],
-  drugs: { P: { name: 'Paracetamol', dose: '1 g', route: 'oral' }, M: { name: 'Morphine', dose: '2.5 mg', route: 'IV' } },
-  doseWord: (n) => `${n} ${n === 1 ? 'dose' : 'doses'}`,
 };
 
 const pl: Strings = {
-  locale: 'pl-PL',
-  common: { langLabel: 'Język', viewHistory: 'Zobacz historię', back: 'Wróć do oceny bólu' },
+  ...CORE_STRINGS.pl,
+  common: { viewHistory: 'Zobacz historię', back: 'Wróć do oceny bólu' },
   pick: {
     title: 'Jak bardzo Cię teraz boli?',
     sub: 'Dotknij jednej liczby. 0 to brak bólu, 10 to najgorszy możliwy ból.',
@@ -114,19 +107,6 @@ const pl: Strings = {
     staffTitle: 'Personel: zapisz dawkę', staffHint: 'Element prototypu. Zapisuje dawkę podaną teraz.', staffGive: 'Podano teraz',
     staffId: 'Nr personelu', resetSample: 'Wczytaj dane przykładowe (zastępuje moje zapisy)', deviceLabel: 'To urządzenie:',
   },
-  labels: ['Brak bólu', 'Łagodny', 'Umiarkowany', 'Silny', 'Najgorszy możliwy'],
-  descs: ['brak bólu', 'łagodny ból', 'umiarkowany ból', 'silny ból', 'najgorszy możliwy ból'],
-  drugs: { P: { name: 'Paracetamol', dose: '1 g', route: 'doustnie' }, M: { name: 'Morfina', dose: '2,5 mg', route: 'dożylnie' } },
-  doseWord: (n) => {
-    if (n === 1) return '1 dawka';
-    const a = n % 10;
-    const b = n % 100;
-    return `${n} ${a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'dawki' : 'dawek'}`;
-  },
 };
 
 export const STRINGS: Record<Lang, Strings> = { en, pl };
-
-export function fill(s: string, vars: Record<string, string | number>): string {
-  return s.replace(/\{(\w+)\}/g, (m, k: string) => (vars[k] != null ? String(vars[k]) : m));
-}

@@ -1,0 +1,153 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { App } from './App';
+import { LangProvider } from './i18n/LangContext';
+import { SessionProvider } from './session/Session';
+import { createFakeStaffServer } from './test/fakeStaffServer';
+
+const KEY_STORAGE = 'painStaff.key';
+
+function setup({ path = '/', signedInAs }: { path?: string; signedInAs?: string } = {}) {
+  const server = createFakeStaffServer('right-key');
+  if (signedInAs) window.localStorage.setItem(KEY_STORAGE, signedInAs);
+  const view = () => render(
+    <SessionProvider createApi={server.createApi}>
+      <LangProvider><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></LangProvider>
+    </SessionProvider>,
+  );
+  return { server, view };
+}
+
+const signIn = async (key: string) => {
+  await userEvent.type(screen.getByLabelText('Staff key'), key);
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+};
+const listedLabels = () => within(screen.getByRole('list', { name: 'Patients' })).getAllByRole('listitem').map((li) => li.firstChild?.textContent);
+
+describe('staff app', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  describe('sign-in', () => {
+    it('asks for the staff key and refuses a wrong one without storing it', async () => {
+      setup().view();
+      expect(screen.getByRole('heading', { name: 'Staff sign-in' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter the staff key.');
+      await signIn('wrong-key');
+      expect(await screen.findByRole('alert')).toHaveTextContent('That key was not accepted.');
+      expect(window.localStorage.getItem(KEY_STORAGE)).toBeNull();
+    });
+
+    it('accepts the right key, remembers it on this device, and opens the patient list', async () => {
+      setup().view();
+      await signIn('  right-key ');
+      expect(await screen.findByRole('heading', { name: 'Patients' })).toBeInTheDocument();
+      expect(window.localStorage.getItem(KEY_STORAGE)).toBe('right-key');
+    });
+
+    it('explains when the server is unreachable or has staff access switched off', async () => {
+      const { server, view } = setup();
+      view();
+      server.state.offline = true;
+      await signIn('right-key');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.');
+      server.state.offline = false;
+      server.state.disabled = true;
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Staff access is not set up on this server yet.');
+    });
+
+    it('signs out when the stored key stops working', async () => {
+      setup({ signedInAs: 'old-key' }).view();
+      expect(await screen.findByRole('heading', { name: 'Staff sign-in' })).toBeInTheDocument();
+      expect(window.localStorage.getItem(KEY_STORAGE)).toBeNull();
+    });
+
+    it('signs out on request', async () => {
+      setup({ signedInAs: 'right-key' }).view();
+      await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+      expect(screen.getByRole('heading', { name: 'Staff sign-in' })).toBeInTheDocument();
+      expect(window.localStorage.getItem(KEY_STORAGE)).toBeNull();
+    });
+  });
+
+  describe('patient list', () => {
+    it('shows an empty list', async () => {
+      setup({ signedInAs: 'right-key' }).view();
+      expect(await screen.findByText('No patients yet.')).toBeInTheDocument();
+    });
+
+    it('lists patients by label, with bed numbers in number order', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 10', 'Room 1', 'Bed 2');
+      view();
+      await screen.findByRole('list', { name: 'Patients' });
+      expect(listedLabels()).toEqual(['Bed 2', 'Bed 10', 'Room 1']);
+    });
+
+    it('offers a retry when the list cannot be loaded', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 1');
+      server.state.offline = true;
+      view();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not load patients.');
+      server.state.offline = false;
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('Bed 1')).toBeInTheDocument();
+    });
+
+    it('sends unknown paths to the patient list', async () => {
+      setup({ signedInAs: 'right-key', path: '/nope' }).view();
+      expect(await screen.findByRole('heading', { name: 'Patients' })).toBeInTheDocument();
+    });
+  });
+
+  describe('adding a patient', () => {
+    it('validates the label, adds the patient and returns to the list', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 10');
+      view();
+      await userEvent.click(await screen.findByRole('link', { name: 'Add patient' }));
+      expect(screen.getByRole('heading', { name: 'Add patient' })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter a bed or room label of up to 40 characters.');
+      expect(server.patients).toHaveLength(1);
+
+      await userEvent.type(screen.getByLabelText('Bed or room'), '  Bed   2 ');
+      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('Bed 2 added.');
+      expect(listedLabels()).toEqual(['Bed 2', 'Bed 10']);
+      expect(server.patients.map((p) => p.label)).toEqual(['Bed 10', 'Bed 2']);
+    });
+
+    it('keeps the form and explains when adding fails', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key', path: '/patients/new' });
+      view();
+      await userEvent.type(await screen.findByLabelText('Bed or room'), 'Bed 3');
+      server.state.offline = true;
+      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not add the patient. Try again.');
+      expect(screen.getByLabelText('Bed or room')).toHaveValue('Bed 3');
+    });
+
+    it('goes back to the sign-in screen if the key is refused while adding', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key', path: '/patients/new' });
+      view();
+      await userEvent.type(await screen.findByLabelText('Bed or room'), 'Bed 3');
+      server.state.key = 'changed-key';
+      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
+      expect(await screen.findByRole('heading', { name: 'Staff sign-in' })).toBeInTheDocument();
+      expect(server.patients).toHaveLength(0);
+    });
+  });
+
+  it('switches to Polish', async () => {
+    setup({ signedInAs: 'right-key' }).view();
+    await userEvent.click(await screen.findByRole('button', { name: 'PL' }));
+    expect(screen.getByRole('heading', { name: 'Pacjenci' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dodaj pacjenta' })).toBeInTheDocument();
+  });
+});

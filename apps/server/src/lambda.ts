@@ -5,6 +5,7 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyStructuredResultV2, LambdaFunctionURLEvent } from 'aws-lambda';
 import * as webpush from 'web-push';
 import { createDynamoRepo, type VapidKeys } from './dynamo';
+import { PatientsService } from './patients';
 import { RecordsService } from './records';
 import { createRouter, MAX_BODY_BYTES } from './router';
 import { DEFAULT_REMINDER_DELAY_MS, ReminderService } from './reminders';
@@ -53,7 +54,13 @@ const reminders: ReminderService = new ReminderService({
   },
 });
 
-const route = createRouter({ reminders, records: new RecordsService(repo, reminders) }, async () => (await getVapid()).publicKey);
+const route = createRouter({
+  reminders,
+  records: new RecordsService(repo, reminders),
+  patients: new PatientsService(repo),
+  // Staff routes stay off (503) on AWS until the stack provides a staff key secret.
+  getStaffKey: async () => null,
+}, async () => (await getVapid()).publicKey);
 
 const json = (statusCode: number, body?: unknown): APIGatewayProxyStructuredResultV2 => ({
   statusCode,
@@ -78,7 +85,8 @@ async function handleHttp(event: LambdaFunctionURLEvent): Promise<APIGatewayProx
   }
   try {
     const res = await route({
-      method: event.requestContext.http.method, path: event.rawPath, body, patientId: event.headers['x-patient-id'] ?? null,
+      method: event.requestContext.http.method, path: event.rawPath, body,
+      patientId: event.headers['x-patient-id'] ?? null, staffKey: event.headers['x-staff-key'] ?? null,
     });
     return json(res.status, res.body);
   } catch (e) {

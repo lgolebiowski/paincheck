@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApi } from './client';
+import { ApiError } from '@paincheck/shared/api/http';
+import { createApi } from './client';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ok = (body?: unknown, status = 200) => new Response(body === undefined ? null : JSON.stringify(body), { status });

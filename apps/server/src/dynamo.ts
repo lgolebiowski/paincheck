@@ -3,7 +3,7 @@ import {
   BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 import type { Repo } from './repo';
-import type { Dose, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
 
 /**
  * Single-table layout (partition key `pk`, sort key `sk`). Every patient has its own partition, so a query can
@@ -12,9 +12,11 @@ import type { Dose, PatientData, PendingReminder, Reading, StoredSubscription } 
  *   P#<patientId> / REM#<id>                  pending reminder (TTL attribute `expiresAt` cleans up leftovers)
  *   P#<patientId> / READ#<at, zero-padded>#<id>  pain reading (sorted by time, idempotent per id)
  *   P#<patientId> / DOSE#<at, zero-padded>#<id>  medication dose
+ *   PATIENTS / P#<patientId>                  the staff list of patients (one query lists them all; staff routes only)
  *   CONFIG / vapid                            VAPID key pair (shared by the whole deployment)
  */
 const CONFIG = 'CONFIG';
+const PATIENTS = 'PATIENTS';
 const TTL_GRACE_S = 60 * 60;
 
 export interface VapidKeys { publicKey: string; privateKey: string }
@@ -65,6 +67,16 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
   });
 
   return {
+    async putPatient(p) {
+      // Ids are random UUIDs; the condition guarantees an existing patient is never overwritten.
+      await db.send(new PutCommand({
+        TableName: table, Item: { pk: PATIENTS, sk: `P#${p.id}`, id: p.id, label: p.label, createdAt: p.createdAt },
+        ConditionExpression: 'attribute_not_exists(pk)',
+      }));
+    },
+    async listPatients() {
+      return (await queryPrefix(PATIENTS, 'P#')).map((i): Patient => ({ id: i.id as string, label: i.label as string, createdAt: i.createdAt as number }));
+    },
     async listSubscriptions(p) {
       return (await queryPrefix(pkOf(p), 'SUB#')).map((i) => ({
         endpoint: (i.sk as string).slice('SUB#'.length), keys: i.keys as StoredSubscription['keys'], lang: i.lang as StoredSubscription['lang'],

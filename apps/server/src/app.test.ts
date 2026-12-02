@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { createDbStore } from './db';
+import { PatientsService } from './patients';
 import { RecordsService } from './records';
 import { createFileRepo } from './repo';
 import { ReminderService } from './reminders';
@@ -15,7 +16,8 @@ function setup() {
   const send = vi.fn(async () => {});
   const repo = createFileRepo(createDbStore(null));
   const reminders = new ReminderService({ repo, send, dispatch: async () => {}, now: () => NOW });
-  return { app: createApp({ reminders, records: new RecordsService(repo, reminders, () => NOW) }, 'PUBKEY', () => NOW), send };
+  const deps = { reminders, records: new RecordsService(repo, reminders, () => NOW), patients: new PatientsService(repo, () => NOW), getStaffKey: async () => null };
+  return { app: createApp(deps, 'PUBKEY', () => NOW), send };
 }
 const validSub = { subscription: { endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } }, lang: 'pl' };
 const as = (id: string) => ({ 'x-patient-id': id });

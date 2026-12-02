@@ -20,6 +20,7 @@ Install once from the repo root (`npm install`; this is a workspace of the monor
 
 ## Caveats
 - **Patient isolation, not authentication.** Data is partitioned by a secret per-device patient ID (`P#<id>` partition key), so one patient's requests can only reach their own partition. There are no logins yet, and anyone with the URL can still create a patient and log doses for themselves. The origin header only stops people hitting the Function URL directly, and it is visible in the CloudFormation template.
+- **Staff routes (`/api/staff/*`) are switched off here (503):** the stack does not provide a staff key yet (planned: a Secrets Manager secret the Lambda reads). The staff app is not deployed yet either.
 - The Function URL is public (`AuthType NONE`): CloudFront OAC cannot sign browser POSTs without a client-computed body hash.
 - The **VAPID private key is stored in the DynamoDB table** (created on first use). Move it to Secrets Manager before real use.
 - iOS push needs `vapidSubject` set to a real `mailto:`/`https:` contact (default is `https://localhost`, which Apple rejects), plus the app added to the Home Screen.
