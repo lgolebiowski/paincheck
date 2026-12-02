@@ -45,7 +45,7 @@ export function PatientHistory() {
 
   return (
     <div style={styles.screen}>
-      <Header title={load.status === 'ready' ? `${h.title} · ${load.patient.label}` : h.title} back={{ to: '/', label: t.add.back }} />
+      <Header title={load.status === 'ready' ? `${h.title} · ${load.patient.displayId}` : h.title} back={{ to: '/', label: t.patients.back }} />
       <div style={{ ...styles.body, gap: 16 }}>
         {load.status === 'loading' && <p style={styles.hint}>{t.patients.loading}</p>}
         {load.status === 'gone' && <p role="alert" style={styles.error}>{h.gone}</p>}
@@ -59,7 +59,8 @@ export function PatientHistory() {
           <>
             <div style={{ ...styles.card, display: 'flex', alignItems: 'center', gap: 12 }}>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ fontSize: 16, fontWeight: 600 }}>{load.patient.label}</span>
+                <span style={{ fontSize: 16, fontWeight: 600 }}>{load.patient.displayId}</span>
+                {load.patient.description && <span style={{ fontSize: 14, color: '#404040' }}>{load.patient.description}</span>}
                 <span style={{ fontSize: 13, color: '#525252' }}>{load.patient.linkedAt ? fill(h.linked, { when: when(load.patient.linkedAt) }) : h.notLinked}</span>
               </span>
               {/* Once the patient's phone has joined, staff can't link another one. */}

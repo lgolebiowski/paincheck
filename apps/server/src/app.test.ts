@@ -16,10 +16,10 @@ function setup() {
   const send = vi.fn(async () => {});
   const db = createDbStore(null);
   // Patient endpoints only serve patients staff added.
-  for (const id of [A, B]) db.patient(id).profile = { id, label: `Bed ${id.slice(0, 1)}`, createdAt: 0 };
+  for (const id of [A, B]) db.patient(id).profile = { id, displayId: `Bed ${id.slice(0, 1)}`, createdAt: 0 };
   const repo = createFileRepo(db);
   const reminders = new ReminderService({ repo, send, dispatch: async () => {}, now: () => NOW });
-  const deps = { reminders, records: new RecordsService(repo, reminders, () => NOW), patients: new PatientsService(repo, () => NOW), getStaffKey: async () => null };
+  const deps = { reminders, records: new RecordsService(repo, reminders, () => NOW), patients: new PatientsService(repo, () => NOW), getStaffKey: async () => null, getAdminKey: async () => null };
   return { app: createApp(deps, 'PUBKEY', () => NOW), send, repo, reminders };
 }
 const validSub = { subscription: { endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } }, lang: 'pl' };

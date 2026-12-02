@@ -19,6 +19,14 @@ export function createDbStore(path: string | null): DbStore {
       const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<Db>;
       if (parsed.patients && typeof parsed.patients === 'object') {
         db = { patients: parsed.patients, invites: parsed.invites && typeof parsed.invites === 'object' ? parsed.invites : {} };
+        // Patients saved before displayId replaced the bed/room `label`.
+        for (const rec of Object.values(db.patients)) {
+          const old = rec.profile as (typeof rec.profile & { label?: string }) | undefined;
+          if (old && !old.displayId && old.label) {
+            old.displayId = old.label;
+            delete old.label;
+          }
+        }
       }
     } catch {
       // Missing, corrupt or pre-isolation file: start empty.

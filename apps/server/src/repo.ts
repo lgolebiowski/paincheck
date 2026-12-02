@@ -1,3 +1,4 @@
+import { displayIdKey } from '@paincheck/shared/domain/patient';
 import type { DbStore } from './db';
 import type { Dose, Invite, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
 
@@ -7,8 +8,10 @@ import type { Dose, Invite, Patient, PatientData, PendingReminder, Reading, Stor
  * Implemented by a JSON file (local) and DynamoDB (AWS).
  */
 export interface Repo {
-  /** Adds a patient to the staff list. */
-  putPatient(p: Patient): Promise<void>;
+  /** Adds a patient. Atomically refuses (returns false) if another patient has the same displayId (see `displayIdKey`). */
+  putPatient(p: Patient): Promise<boolean>;
+  /** Removes the patient and everything stored for them. Returns false if there was no such patient. */
+  deletePatient(id: string): Promise<boolean>;
   /** Every patient staff have added, in no particular order. */
   listPatients(): Promise<Patient[]>;
   /** The patient, if staff added them. */
@@ -46,8 +49,19 @@ export function createFileRepo(store: DbStore): Repo & { listAllReminders(): { p
   const upsert = <T extends { id: string }>(list: T[], item: T): T[] => [...list.filter((x) => x.id !== item.id), item];
   return {
     async putPatient(p) {
+      const key = displayIdKey(p.displayId);
+      if (Object.values(store.get().patients).some((rec) => rec.profile && displayIdKey(rec.profile.displayId) === key)) return false;
       store.patient(p.id).profile = p;
       store.save();
+      return true;
+    },
+    async deletePatient(id) {
+      const db = store.get();
+      if (!db.patients[id]?.profile) return false;
+      delete db.patients[id];
+      for (const [code, invite] of Object.entries(db.invites)) if (invite.patientId === id) delete db.invites[code];
+      store.save();
+      return true;
     },
     async listPatients() {
       return Object.values(store.get().patients).flatMap((rec) => (rec.profile ? [rec.profile] : []));

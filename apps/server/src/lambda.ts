@@ -58,8 +58,9 @@ const route = createRouter({
   reminders,
   records: new RecordsService(repo, reminders),
   patients: new PatientsService(repo),
-  // Staff routes stay off (503) on AWS until the stack provides a staff key secret.
+  // Staff and admin routes stay off (503) on AWS until the stack provides the key secrets.
   getStaffKey: async () => null,
+  getAdminKey: async () => null,
 }, async () => (await getVapid()).publicKey);
 
 const json = (statusCode: number, body?: unknown): APIGatewayProxyStructuredResultV2 => ({
@@ -86,7 +87,7 @@ async function handleHttp(event: LambdaFunctionURLEvent): Promise<APIGatewayProx
   try {
     const res = await route({
       method: event.requestContext.http.method, path: event.rawPath, body,
-      patientId: event.headers['x-patient-id'] ?? null, staffKey: event.headers['x-staff-key'] ?? null,
+      patientId: event.headers['x-patient-id'] ?? null, staffKey: event.headers['x-staff-key'] ?? null, adminKey: event.headers['x-admin-key'] ?? null,
     });
     return json(res.status, res.body);
   } catch (e) {

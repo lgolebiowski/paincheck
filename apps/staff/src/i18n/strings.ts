@@ -9,8 +9,8 @@ export interface Strings extends CoreStrings {
     required: string; rejected: string; unavailable: string; offline: string;
   };
   patients: {
-    title: string; add: string; empty: string; loading: string; failed: string; retry: string;
-    signOut: string; link: string; linkAria: string;
+    title: string; empty: string; loading: string; failed: string; retry: string;
+    signOut: string; link: string; linkAria: string; back: string;
   };
   invite: {
     title: string; scan: string; orType: string; validUntil: string; linkLabel: string; qrLabel: string;
@@ -30,7 +30,6 @@ export interface Strings extends CoreStrings {
     pain: string; afterDose: string; respAfter: string; scheduled: string; confirmed: string; staff: string;
    
   };
-  add: { title: string; back: string; label: string; hint: string; submit: string; busy: string; invalid: string; failed: string };
 }
 
 const en: Strings = {
@@ -43,9 +42,9 @@ const en: Strings = {
     unavailable: 'Staff access is not set up on this server yet.', offline: 'Could not reach the server. Try again.',
   },
   patients: {
-    title: 'Patients', add: 'Add patient', empty: 'No patients yet.', loading: 'Loading patients…',
+    title: 'Patients', empty: 'No patients yet. Patients are added in the management app.', loading: 'Loading patients…',
     failed: 'Could not load patients.', retry: 'Try again', signOut: 'Sign out',
-    link: 'Link phone', linkAria: 'Link phone for {label}',
+    link: 'Link phone', linkAria: 'Link phone for {label}', back: 'Back to patients',
   },
   invite: {
     title: 'Link phone', scan: 'Ask the patient to scan this with their phone’s camera.',
@@ -78,12 +77,7 @@ const en: Strings = {
     scheduled: 'Scheduled', confirmed: 'patient confirmed', staff: 'RN',
    
   },
-  add: {
-    title: 'Add patient', back: 'Back to patients', label: 'Bed or room',
-    hint: 'Use a bed or room label, not the patient’s name. Up to {max} characters.',
-    submit: 'Add patient', busy: 'Adding…',
-    invalid: 'Enter a bed or room label of up to {max} characters.', failed: 'Could not add the patient. Try again.',
-  },
+
 };
 
 const pl: Strings = {
@@ -96,9 +90,9 @@ const pl: Strings = {
     unavailable: 'Dostęp dla personelu nie jest jeszcze skonfigurowany na tym serwerze.', offline: 'Brak połączenia z serwerem. Spróbuj ponownie.',
   },
   patients: {
-    title: 'Pacjenci', add: 'Dodaj pacjenta', empty: 'Brak pacjentów.', loading: 'Wczytywanie pacjentów…',
+    title: 'Pacjenci', empty: 'Brak pacjentów. Pacjentów dodaje się w aplikacji do zarządzania.', loading: 'Wczytywanie pacjentów…',
     failed: 'Nie udało się wczytać pacjentów.', retry: 'Spróbuj ponownie', signOut: 'Wyloguj',
-    link: 'Połącz telefon', linkAria: 'Połącz telefon: {label}',
+    link: 'Połącz telefon', linkAria: 'Połącz telefon: {label}', back: 'Wróć do listy pacjentów',
   },
   invite: {
     title: 'Połącz telefon', scan: 'Poproś pacjenta o zeskanowanie kodu aparatem telefonu.',
@@ -131,12 +125,7 @@ const pl: Strings = {
     scheduled: 'Planowo', confirmed: 'potwierdzone przez pacjenta', staff: 'Piel.',
    
   },
-  add: {
-    title: 'Dodaj pacjenta', back: 'Wróć do listy pacjentów', label: 'Łóżko lub sala',
-    hint: 'Wpisz oznaczenie łóżka lub sali, nie imię i nazwisko pacjenta. Do {max} znaków.',
-    submit: 'Dodaj pacjenta', busy: 'Dodawanie…',
-    invalid: 'Wpisz oznaczenie łóżka lub sali (do {max} znaków).', failed: 'Nie udało się dodać pacjenta. Spróbuj ponownie.',
-  },
+
 };
 
 export const STRINGS: Record<Lang, Strings> = { en, pl };

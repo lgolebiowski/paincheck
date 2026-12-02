@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { normalizeInviteCode } from '@paincheck/shared/domain/invite';
-import { parsePatientLabel } from '@paincheck/shared/domain/patient';
+import { parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
 import type { PatientsService } from './patients';
 import type { RecordsService } from './records';
 import type { ReminderService } from './reminders';
@@ -14,6 +14,8 @@ export interface ApiRequest {
   patientId: string | null;
   /** Value of the `x-staff-key` header, if any. Staff routes (`/api/staff/*`) require it. */
   staffKey: string | null;
+  /** Value of the `x-admin-key` header, if any. Management routes (`/api/admin/*`) require it. */
+  adminKey: string | null;
 }
 
 export interface RouterDeps {
@@ -22,6 +24,8 @@ export interface RouterDeps {
   patients: PatientsService;
   /** The shared staff key, or null when staff access is not set up (staff routes then answer 503). */
   getStaffKey: () => Promise<string | null>;
+  /** The shared admin key for the management app, or null when not set up (admin routes then answer 503). */
+  getAdminKey: () => Promise<string | null>;
 }
 export interface ApiResponse { status: number; body?: unknown }
 export type Router = (req: ApiRequest) => Promise<ApiResponse>;
@@ -71,23 +75,52 @@ export function createRouter(
   getPublicKey: () => Promise<string>,
   now: () => number = Date.now,
 ): Router {
-  const { reminders, records, patients, getStaffKey } = deps;
+  const { reminders, records, patients, getStaffKey, getAdminKey } = deps;
 
-  /** Staff routes: the shared staff key is checked before the route is even looked up. */
-  async function staffRoute(route: string, body: unknown, staffKey: string | null): Promise<ApiResponse> {
-    const expected = await getStaffKey();
-    if (!expected) return { status: 503, body: { error: 'staff access is not configured' } };
-    if (!staffKey || !sameSecret(staffKey, expected)) return { status: 401, body: { error: 'missing or invalid staff key' } };
+  /** Checks a shared key before the route is even looked up. Returns the refusal, or null to go ahead. */
+  async function refuse(who: 'staff' | 'admin', given: string | null, getExpected: () => Promise<string | null>): Promise<ApiResponse | null> {
+    const expected = await getExpected();
+    if (!expected) return { status: 503, body: { error: `${who} access is not configured` } };
+    if (!given || !sameSecret(given, expected)) return { status: 401, body: { error: `missing or invalid ${who} key` } };
+    return null;
+  }
+
+  /** Management routes: list, add and delete patients. */
+  async function adminRoute(route: string, body: unknown, adminKey: string | null): Promise<ApiResponse> {
+    const refused = await refuse('admin', adminKey, getAdminKey);
+    if (refused) return refused;
     const b = isObj(body) ? body : {};
+
+    switch (route) {
+      case 'GET /api/admin/patients':
+        return { status: 200, body: { patients: await patients.list() } };
+      case 'POST /api/admin/patients': {
+        const displayId = parseDisplayId(b.displayId);
+        if (!displayId) return bad('invalid displayId');
+        const description = parseDescription(b.description);
+        if (description === null) return bad('invalid description');
+        const added = await patients.add(displayId, description);
+        return added === 'duplicate' ? { status: 409, body: { error: 'displayId already in use' } } : { status: 201, body: added };
+      }
+      default: {
+        const del = /^DELETE \/api\/admin\/patients\/([^/]+)$/.exec(route);
+        if (del) {
+          const id = del[1]!;
+          return isPatientId(id) && (await patients.remove(id)) ? { status: 204 } : { status: 404, body: { error: 'no such patient' } };
+        }
+        return { status: 404, body: { error: 'not found' } };
+      }
+    }
+  }
+
+  /** Staff routes: the patient list, linking a phone, and a patient's history. Adding and deleting patients is for the management app. */
+  async function staffRoute(route: string, staffKey: string | null): Promise<ApiResponse> {
+    const refused = await refuse('staff', staffKey, getStaffKey);
+    if (refused) return refused;
 
     switch (route) {
       case 'GET /api/staff/patients':
         return { status: 200, body: { patients: await patients.list() } };
-      case 'POST /api/staff/patients': {
-        const label = parsePatientLabel(b.label);
-        if (!label) return bad('invalid label');
-        return { status: 201, body: await patients.add(label) };
-      }
       default: {
         const history = /^GET \/api\/staff\/patients\/([^/]+)\/history$/.exec(route);
         if (history) {
@@ -106,12 +139,13 @@ export function createRouter(
     }
   }
 
-  return async ({ method, path, body, patientId, staffKey }) => {
+  return async ({ method, path, body, patientId, staffKey, adminKey }) => {
     const route = `${method.toUpperCase()} ${path.replace(/\/+$/, '')}`;
 
     if (route === 'GET /api/push/key') return { status: 200, body: { publicKey: await getPublicKey() } };
     if (!route.includes('/api/')) return { status: 404, body: { error: 'not found' } };
-    if (path.startsWith('/api/staff/')) return staffRoute(route, body, staffKey);
+    if (path.startsWith('/api/admin/')) return adminRoute(route, body, adminKey);
+    if (path.startsWith('/api/staff/')) return staffRoute(route, staffKey);
 
     // A phone swaps a single-use invite code for its patient id. Unknown, used and expired codes all get the same answer.
     if (route === 'POST /api/join') {

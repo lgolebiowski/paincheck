@@ -50,7 +50,7 @@ export function Invite() {
 
   return (
     <div style={styles.screen}>
-      <Header title={shown.patient ? `${v.title} · ${shown.patient.label}` : v.title} back={{ to: '/', label: t.add.back }} />
+      <Header title={shown.patient ? `${v.title} · ${shown.patient.displayId}` : v.title} back={{ to: '/', label: t.patients.back }} />
       <div style={styles.body}>
         {invite ? (
           <>

@@ -24,16 +24,23 @@ export class PatientsService {
     return (await this.repo.listPatients()).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   }
 
-  /** Is this a patient staff added? Only they may use the patient endpoints. */
+  /** Is this a patient that was added (and not deleted)? Only they may use the patient endpoints. */
   async exists(id: string): Promise<boolean> {
     return (await this.repo.getPatient(id)) !== null;
   }
 
-  /** Adds a patient (the server picks the id) with a first invite code. `label` must already be validated (see `parsePatientLabel`). */
-  async add(label: string): Promise<{ patient: Patient; invite: Invite }> {
-    const patient: Patient = { id: this.newId(), label, createdAt: this.now() };
-    await this.repo.putPatient(patient);
-    return { patient, invite: await this.createInvite(patient.id) };
+  /**
+   * Adds a patient; the server picks the id. Inputs must already be validated (see `parseDisplayId`, `parseDescription`).
+   * Returns 'duplicate' if another patient has the same displayId.
+   */
+  async add(displayId: string, description?: string): Promise<Patient | 'duplicate'> {
+    const patient: Patient = { id: this.newId(), displayId, createdAt: this.now(), ...(description ? { description } : {}) };
+    return (await this.repo.putPatient(patient)) ? patient : 'duplicate';
+  }
+
+  /** Deletes the patient and all their data; their phone is unlinked. False if there was no such patient. */
+  remove(id: string): Promise<boolean> {
+    return this.repo.deletePatient(id);
   }
 
   /** A new invite code for an existing patient (e.g. a replaced phone), or null if there is no such patient. Earlier codes keep working until used or expired. */
@@ -45,7 +52,9 @@ export class PatientsService {
   /** Uses up an invite code and records that a phone is now linked; returns the patient id, or null if the code is unknown, used or expired. */
   async join(code: string): Promise<string | null> {
     const id = await this.repo.claimInvite(code, this.now());
-    if (id) await this.repo.markLinked(id, this.now());
+    // A code issued before its patient was deleted must not link a phone to nobody.
+    if (!id || !(await this.exists(id))) return null;
+    await this.repo.markLinked(id, this.now());
     return id;
   }
 

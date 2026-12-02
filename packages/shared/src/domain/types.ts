@@ -23,11 +23,13 @@ export interface PatientData {
   doses: Dose[];
 }
 
-/** A patient on the staff list, added by staff. */
+/** A patient, added in the management app. `id` is made by the server and never shown. */
 export interface Patient {
   id: string;
-  /** How staff recognise the patient: a bed or room label, not their name. */
-  label: string;
+  /** Shown to staff to recognise the patient (e.g. a bed or room); unique across patients. Not the patient's name. */
+  displayId: string;
+  /** Optional free-text note shown with the displayId. */
+  description?: string;
   /** Epoch milliseconds. */
   createdAt: number;
   /** When a phone last joined with one of the patient's invite codes (epoch ms); absent until then. */

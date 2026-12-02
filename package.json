@@ -12,6 +12,7 @@
     "dev": "turbo run dev",
     "dev:web": "turbo run dev --filter=@paincheck/patient",
     "dev:staff": "turbo run dev --filter=@paincheck/staff",
+    "dev:admin": "turbo run dev --filter=@paincheck/admin",
     "dev:api": "turbo run dev --filter=@paincheck/server",
     "build": "turbo run build",
     "test": "turbo run test",
