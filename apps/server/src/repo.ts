@@ -1,0 +1,92 @@
+import type { DbStore } from './db';
+import type { Dose, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+
+/**
+ * Per-patient storage. Every method is scoped by `patientId`, so one patient can never read or affect another's data.
+ * Implemented by a JSON file (local) and DynamoDB (AWS).
+ */
+export interface Repo {
+  listSubscriptions(patientId: string): Promise<StoredSubscription[]>;
+  putSubscription(patientId: string, sub: StoredSubscription): Promise<void>;
+  deleteSubscription(patientId: string, endpoint: string): Promise<void>;
+  putReminder(patientId: string, r: PendingReminder): Promise<void>;
+  getReminder(patientId: string, id: string): Promise<PendingReminder | null>;
+  /** Atomically removes a reminder. Returns true only for the caller that actually removed it. */
+  deleteReminder(patientId: string, id: string): Promise<boolean>;
+  /** Removes all of the patient's pending reminders, returning how many there were. */
+  deleteAllReminders(patientId: string): Promise<number>;
+  /** Idempotent: writing the same reading id again changes nothing. */
+  putReading(patientId: string, r: Reading): Promise<void>;
+  putDose(patientId: string, d: Dose): Promise<void>;
+  /** Readings and doses ordered by time. */
+  getData(patientId: string): Promise<PatientData>;
+  /** Replaces all of the patient's readings and doses. */
+  replaceData(patientId: string, data: PatientData): Promise<void>;
+}
+
+const byAt = <T extends { at: number; id: string }>(a: T, b: T) => a.at - b.at || a.id.localeCompare(b.id);
+
+/** Repo over the JSON-file DbStore (also used in memory for tests). */
+export function createFileRepo(store: DbStore): Repo & { listAllReminders(): { patientId: string; reminder: PendingReminder }[] } {
+  const upsert = <T extends { id: string }>(list: T[], item: T): T[] => [...list.filter((x) => x.id !== item.id), item];
+  return {
+    async listSubscriptions(p) {
+      return [...store.patient(p).subscriptions];
+    },
+    async putSubscription(p, sub) {
+      const rec = store.patient(p);
+      rec.subscriptions = [...rec.subscriptions.filter((s) => s.endpoint !== sub.endpoint), sub];
+      store.save();
+    },
+    async deleteSubscription(p, endpoint) {
+      const rec = store.patient(p);
+      rec.subscriptions = rec.subscriptions.filter((s) => s.endpoint !== endpoint);
+      store.save();
+    },
+    async putReminder(p, r) {
+      const rec = store.patient(p);
+      rec.reminders = upsert(rec.reminders, r);
+      store.save();
+    },
+    async getReminder(p, id) {
+      return store.patient(p).reminders.find((r) => r.id === id) ?? null;
+    },
+    async deleteReminder(p, id) {
+      const rec = store.patient(p);
+      const had = rec.reminders.some((r) => r.id === id);
+      rec.reminders = rec.reminders.filter((r) => r.id !== id);
+      if (had) store.save();
+      return had;
+    },
+    async deleteAllReminders(p) {
+      const rec = store.patient(p);
+      const n = rec.reminders.length;
+      rec.reminders = [];
+      store.save();
+      return n;
+    },
+    async putReading(p, r) {
+      const rec = store.patient(p);
+      rec.readings = upsert(rec.readings, r);
+      store.save();
+    },
+    async putDose(p, d) {
+      const rec = store.patient(p);
+      rec.doses = upsert(rec.doses, d);
+      store.save();
+    },
+    async getData(p) {
+      const rec = store.patient(p);
+      return { readings: [...rec.readings].sort(byAt), doses: [...rec.doses].sort(byAt) };
+    },
+    async replaceData(p, data) {
+      const rec = store.patient(p);
+      rec.readings = [...data.readings].sort(byAt);
+      rec.doses = [...data.doses].sort(byAt);
+      store.save();
+    },
+    listAllReminders() {
+      return Object.entries(store.get().patients).flatMap(([patientId, rec]) => rec.reminders.map((reminder) => ({ patientId, reminder })));
+    },
+  };
+}
