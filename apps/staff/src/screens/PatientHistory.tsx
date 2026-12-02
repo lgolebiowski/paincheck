@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { LangToggle } from '@paincheck/shared/components/LangToggle';
-import { PushToggle } from '../components/PushToggle';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ApiError } from '@paincheck/shared/api/http';
 import { ACCEPTABLE_MAX, DRUG_COLORS, painCategory, painColors } from '@paincheck/shared/domain/painScale';
 import { computeHistory, type DoseView, type HistoryModel } from '@paincheck/shared/domain/history';
-import type { DrugCode } from '@paincheck/shared/domain/types';
-import { useLang } from '../i18n/LangContext';
+import type { DrugCode, Patient, PatientData } from '@paincheck/shared/domain/types';
 import { fill } from '@paincheck/shared/i18n/core';
+import { Header, styles } from '../components/Header';
+import { useLang } from '../i18n/LangContext';
 import type { Strings } from '../i18n/strings';
-import { patientId } from '../api/instance';
-import { usePatientData, useStore } from '../storage/StoreContext';
+import { useStaffApi } from '../session/Session';
 
 const X0 = 28;
 const PLOT_W = 324;
@@ -22,10 +21,65 @@ interface Tip {
   lines: { text: string; color: string; weight: number }[]; kind: 'point' | 'dose';
 }
 
-export function History() {
-  const { t, lang } = useLang();
-  const store = useStore();
-  const data = usePatientData();
+type Load = { status: 'loading' } | { status: 'failed' } | { status: 'gone' } | { status: 'ready'; patient: Patient; data: PatientData };
+
+/** A patient's pain history for staff: who they are, whether a phone is linked, and their readings and doses. */
+export function PatientHistory() {
+  const { t } = useLang();
+  const api = useStaffApi();
+  const { id = '' } = useParams();
+  const [attempt, setAttempt] = useState(0);
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const h = t.history;
+
+  useEffect(() => {
+    let alive = true;
+    api.getHistory(id).then(
+      ({ patient, data }) => alive && setLoad({ status: 'ready', patient, data }),
+      (e: unknown) => alive && setLoad({ status: e instanceof ApiError && e.status === 404 ? 'gone' : 'failed' }),
+    );
+    return () => { alive = false; };
+  }, [api, id, attempt]);
+
+  const when = (ms: number) => new Date(ms).toLocaleString(t.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+
+  return (
+    <div style={styles.screen}>
+      <Header title={load.status === 'ready' ? `${h.title} · ${load.patient.label}` : h.title} back={{ to: '/', label: t.add.back }} />
+      <div style={{ ...styles.body, gap: 16 }}>
+        {load.status === 'loading' && <p style={styles.hint}>{t.patients.loading}</p>}
+        {load.status === 'gone' && <p role="alert" style={styles.error}>{h.gone}</p>}
+        {load.status === 'failed' && (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <p style={styles.error}>{h.failed}</p>
+            <button type="button" onClick={() => { setLoad({ status: 'loading' }); setAttempt((n) => n + 1); }} style={styles.secondary}>{h.retry}</button>
+          </div>
+        )}
+        {load.status === 'ready' && (
+          <>
+            <div style={{ ...styles.card, display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontSize: 16, fontWeight: 600 }}>{load.patient.label}</span>
+                <span style={{ fontSize: 13, color: '#525252' }}>{load.patient.linkedAt ? fill(h.linked, { when: when(load.patient.linkedAt) }) : h.notLinked}</span>
+              </span>
+              {/* Once the patient's phone has joined, staff can't link another one. */}
+              {!load.patient.linkedAt && (
+                <Link to={`/patients/${load.patient.id}/invite`} state={{ patient: load.patient }}
+                  style={{ ...styles.primary, height: 40, fontSize: 14, display: 'inline-flex', alignItems: 'center', textDecoration: 'none', flex: 'none' }}>
+                  {h.linkPhone}
+                </Link>
+              )}
+            </div>
+            <HistoryView data={load.data} t={t} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
+  const { lang } = useLang();
   const model = useMemo(() => computeHistory(data), [data]);
   const [dayFilter, setDayFilter] = useState<'all' | number>('all');
   const [hover, setHover] = useState<string | null>(null);
@@ -41,11 +95,7 @@ export function History() {
   const dayShort = (ms: number) => new Date(ms).toLocaleDateString(t.locale, { weekday: 'short' });
   const drugTitle = (c: DrugCode) => `${t.drugs[c].name} ${t.drugs[c].dose} · ${t.drugs[c].route}`;
 
-  if (model.days.length === 0) {
-    return (
-      <Shell t={t}><p style={{ padding: 16 }}>{h.empty}</p></Shell>
-    );
-  }
+  if (model.days.length === 0) return <p style={styles.hint}>{h.empty}</p>;
 
   const nDays = model.days.length;
   const DW = PLOT_W / nDays;
@@ -101,14 +151,9 @@ export function History() {
   const spike = model.spike;
 
   return (
-    <Shell t={t}>
-      <div style={{ padding: '16px 16px 32px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <p style={{ margin: 0, fontSize: 14, lineHeight: '20px', color: '#525252' }}>{h.patient}</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            <Chip border>{fill(h.range, { a: `${dayLong(first.start)} – ${dayLong(last.start)}`, n: nDays })}</Chip>
-            {data.readings.some((r) => r.id.startsWith('seed-')) && <Chip>{h.sample}</Chip>}
-          </div>
+    <>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <Chip border>{fill(h.range, { a: `${dayLong(first.start)} – ${dayLong(last.start)}`, n: nDays })}</Chip>
         </div>
 
         <Stats model={model} t={t} num={num} signed={signed} firstShort={dayShort(first.start)} lastShort={dayShort(last.start)} />
@@ -212,11 +257,7 @@ export function History() {
           ))}
         </section>
 
-        <section aria-label="Reminders" style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12, padding: 14 }}><PushToggle /></section>
-
-        <StaffPanel t={t} onDose={(drug, by) => store.addDose(drug, by)} onReset={() => store.resetToSample()} deviceId={patientId?.slice(-6) ?? ''} />
-      </div>
-    </Shell>
+    </>
   );
 
   function timeline(readings: HistoryModel['days'][number]['readings'], doses: DoseView[]) {
@@ -247,23 +288,6 @@ function spikeText(f: DoseView | null, readingAt: number, t: Strings): string {
     r: Math.round((f.dose.at - readingAt) / 60_000),
     after: f.after ? f.after.level : '—',
   });
-}
-
-function Shell({ t, children }: { t: Strings; children: React.ReactNode }) {
-  return (
-    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: '#fafafa' }}>
-      <header style={{ position: 'sticky', top: 0, zIndex: 2, background: '#fff', borderBottom: '1px solid #e5e5e5', padding: '12px 12px 12px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-          <Link to="/" aria-label={t.common.back} style={{ width: 44, height: 44, flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10 }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-          </Link>
-          <h1 style={{ margin: 0, fontSize: 20, lineHeight: '26px', fontWeight: 700, letterSpacing: '-0.01em' }}>{t.history.title}</h1>
-        </div>
-        <LangToggle size="sm" />
-      </header>
-      {children}
-    </div>
-  );
 }
 
 function Stats({ model, t, num, signed, firstShort, lastShort }: { model: HistoryModel; t: Strings; num: (x: number, d: number) => string; signed: (x: number, d: number) => string; firstShort: string; lastShort: string }) {
@@ -322,25 +346,3 @@ function Legend({ swatch, children }: { swatch: React.CSSProperties; children: R
   );
 }
 
-function StaffPanel({ t, onDose, onReset, deviceId }: { t: Strings; onDose: (d: DrugCode, by: string) => void; onReset: () => void; deviceId: string }) {
-  const [drug, setDrug] = useState<DrugCode>('P');
-  const [by, setBy] = useState('214');
-  const h = t.history;
-  return (
-    <section aria-labelledby="staff-title" style={{ background: '#fff', border: '1px dashed #a3a3a3', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div>
-        <h2 id="staff-title" style={{ margin: 0, fontSize: 16, lineHeight: '22px', fontWeight: 600 }}>{h.staffTitle}</h2>
-        <p style={{ margin: 0, fontSize: 13, color: '#525252' }}>{h.staffHint}</p>
-        <p style={{ margin: 0, fontSize: 12, color: '#737373' }}>{h.deviceLabel} …{deviceId}</p>
-      </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <select aria-label="Drug" value={drug} onChange={(e) => setDrug(e.target.value as DrugCode)} style={{ height: 44, borderRadius: 10, border: '1px solid #d4d4d4', padding: '0 8px', fontSize: 15, flex: '1 1 160px' }}>
-          {(['P', 'M'] as const).map((c) => <option key={c} value={c}>{t.drugs[c].name} {t.drugs[c].dose}</option>)}
-        </select>
-        <input aria-label={h.staffId} value={by} onChange={(e) => setBy(e.target.value.replace(/\D/g, ''))} inputMode="numeric" style={{ height: 44, width: 90, borderRadius: 10, border: '1px solid #d4d4d4', padding: '0 10px', fontSize: 15 }} />
-        <button type="button" disabled={!by} onClick={() => onDose(drug, by)} style={{ height: 44, padding: '0 16px', borderRadius: 10, border: 0, background: '#171717', color: '#fafafa', fontSize: 15, fontWeight: 600 }}>{h.staffGive}</button>
-      </div>
-      <button type="button" onClick={onReset} style={{ alignSelf: 'flex-start', height: 40, padding: '0 12px', borderRadius: 10, border: '1px solid #d4d4d4', background: '#fff', fontSize: 14, fontWeight: 600 }}>{h.resetSample}</button>
-    </section>
-  );
-}

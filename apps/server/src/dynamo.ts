@@ -1,9 +1,14 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import {
-  BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, type DynamoDBDocumentClient,
+  BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 import type { Repo } from './repo';
 import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+
+const toPatient = (i: Record<string, unknown>): Patient => ({
+  id: i.id as string, label: i.label as string, createdAt: i.createdAt as number,
+  ...(typeof i.linkedAt === 'number' ? { linkedAt: i.linkedAt } : {}),
+});
 
 /**
  * Single-table layout (partition key `pk`, sort key `sk`). Every patient has its own partition, so a query can
@@ -76,11 +81,21 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
       }));
     },
     async listPatients() {
-      return (await queryPrefix(PATIENTS, 'P#')).map((i): Patient => ({ id: i.id as string, label: i.label as string, createdAt: i.createdAt as number }));
+      return (await queryPrefix(PATIENTS, 'P#')).map(toPatient);
     },
     async getPatient(id) {
       const res = await db.send(new GetCommand({ TableName: table, Key: { pk: PATIENTS, sk: `P#${id}` }, ConsistentRead: true }));
-      return res.Item ? { id: res.Item.id as string, label: res.Item.label as string, createdAt: res.Item.createdAt as number } : null;
+      return res.Item ? toPatient(res.Item) : null;
+    },
+    async markLinked(id, at) {
+      try {
+        await db.send(new UpdateCommand({
+          TableName: table, Key: { pk: PATIENTS, sk: `P#${id}` },
+          UpdateExpression: 'SET linkedAt = :at', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':at': at },
+        }));
+      } catch (e) {
+        if (!(e instanceof ConditionalCheckFailedException)) throw e;
+      }
     },
     async putInvite(invite) {
       await db.send(new PutCommand({

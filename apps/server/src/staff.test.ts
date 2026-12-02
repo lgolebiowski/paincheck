@@ -127,4 +127,44 @@ describe('joining with an invite code', () => {
     await request(app).post('/api/readings').set(asPatient(UNKNOWN)).send({ id: 'r1', at: NOW, level: 4 }).expect(401);
     expect((await request(app).get('/api/staff/patients').set(staff)).body.patients).toEqual([]);
   });
+
+  it('marks the patient as linked once a phone joins, so staff can see it', async () => {
+    const { app, advance } = setup();
+    const { patient, invite } = await addPatient(app);
+    expect((await request(app).get('/api/staff/patients').set(staff)).body.patients[0]).not.toHaveProperty('linkedAt');
+    advance(5000);
+    await request(app).post('/api/join').send({ code: invite.code }).expect(200);
+    expect((await request(app).get('/api/staff/patients').set(staff)).body.patients).toEqual([
+      expect.objectContaining({ id: patient.id, linkedAt: NOW + 5000 }),
+    ]);
+  });
+});
+
+describe('patient history for staff', () => {
+  it('needs the staff key; a patient id does not open it', async () => {
+    const { app } = setup();
+    const { patient } = (await request(app).post('/api/staff/patients').set(staff).send({ label: 'Bed 1' })).body;
+    await request(app).get(`/api/staff/patients/${patient.id}/history`).expect(401);
+    await request(app).get(`/api/staff/patients/${patient.id}/history`).set(asPatient(patient.id)).expect(401);
+  });
+
+  it('returns the patient and only their own readings', async () => {
+    const { app } = setup();
+    const add = async (label: string) => (await request(app).post('/api/staff/patients').set(staff).send({ label })).body as { patient: { id: string }; invite: { code: string } };
+    const a = await add('Bed 1');
+    const b = await add('Bed 2');
+    for (const p of [a, b]) await request(app).post('/api/join').send({ code: p.invite.code }).expect(200);
+    await request(app).post('/api/readings').set(asPatient(a.patient.id)).send({ id: 'r1', at: NOW, level: 6 }).expect(201);
+    await request(app).post('/api/readings').set(asPatient(b.patient.id)).send({ id: 'r2', at: NOW, level: 2 }).expect(201);
+
+    const res = (await request(app).get(`/api/staff/patients/${a.patient.id}/history`).set(staff).expect(200)).body;
+    expect(res.patient).toMatchObject({ id: a.patient.id, label: 'Bed 1' });
+    expect(res.data).toEqual({ readings: [{ id: 'r1', at: NOW, level: 6 }], doses: [] });
+  });
+
+  it('404 for an unknown patient', async () => {
+    const { app } = setup();
+    await request(app).get(`/api/staff/patients/${UNKNOWN}/history`).set(staff).expect(404);
+    await request(app).get('/api/staff/patients/nope/history').set(staff).expect(404);
+  });
 });

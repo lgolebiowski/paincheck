@@ -1,6 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { joinWithCode } from './api/client';
-import { History } from './screens/History';
 import { Join } from './screens/Join';
 import { PainCheck } from './screens/PainCheck';
 import { savePatientId } from './storage/patient';
@@ -25,7 +24,6 @@ export function App({ linked, join = joinWithCode, onLinked = linkPhone }: {
           <Route path="/" element={<PainCheck />} />
           {/* Notifications delivered before the lock-screen screen was removed point here. */}
           <Route path="/check" element={<Navigate to="/" replace />} />
-          <Route path="/history" element={<History />} />
           <Route path="/join" element={joinScreen} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

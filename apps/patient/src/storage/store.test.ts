@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeServer } from '../test/fakeServer';
 import { createStore } from './store';
 
@@ -12,20 +12,12 @@ function setup(patientId = P1, server = createFakeServer(), storage: Storage = w
   return { store, server };
 }
 
-describe('store', () => {
+describe('store (send-only)', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('starts empty for a new patient (no sample data)', () => {
-    expect(setup().store.getSnapshot()).toEqual({ readings: [], doses: [] });
-  });
-
-  it('shows a new reading immediately and sends it to the server', async () => {
+  it('sends a reading to the server', async () => {
     const { store, server } = setup();
-    const l = vi.fn();
-    store.subscribe(l);
     store.addReading(7, 5000);
-    expect(store.getSnapshot().readings).toMatchObject([{ level: 7, at: 5000 }]);
-    expect(l).toHaveBeenCalled();
     await flush();
     expect(server.data(P1).readings).toMatchObject([{ level: 7, at: 5000 }]);
   });
@@ -39,83 +31,26 @@ describe('store', () => {
   it('keeps a reading made offline, survives a reload, and sends it once back online', async () => {
     const server = createFakeServer();
     server.state.offline = true;
-    const first = setup(P1, server);
-    first.store.addReading(6);
+    setup(P1, server).store.addReading(4, 2000);
     await flush();
     expect(server.data(P1).readings).toHaveLength(0);
 
-    const reloaded = setup(P1, server); // same localStorage = page reload
-    expect(reloaded.store.getSnapshot().readings).toHaveLength(1);
     server.state.offline = false;
-    await reloaded.store.refresh();
+    const reloaded = setup(P1, server).store;
+    await reloaded.flush();
+    await reloaded.flush();
+    expect(server.data(P1).readings).toMatchObject([{ level: 4, at: 2000 }]);
     expect(server.data(P1).readings).toHaveLength(1);
-    expect(reloaded.store.getSnapshot().readings).toHaveLength(1);
   });
 
-  it('does not duplicate a record that is retried after the server already stored it', async () => {
-    const server = createFakeServer();
-    const { store } = setup(P1, server);
-    store.addDose('P', '214', 1000);
-    await flush();
-    const dose = server.data(P1).doses[0]!;
-    await server.apiFor(P1).postDose(dose); // simulated retry of the same dose
-    await store.refresh();
-    expect(server.data(P1).doses).toHaveLength(1);
-    expect(store.getSnapshot().doses).toHaveLength(1);
-  });
-
-  it('drops a record the server rejects so it cannot block later ones', async () => {
-    const server = createFakeServer();
-    const { store } = setup(P1, server);
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    server.state.rejectNext = 1;
-    store.addReading(3);
-    await flush();
-    store.addReading(4);
-    await flush();
-    expect(server.data(P1).readings.map((r) => r.level)).toEqual([4]);
-  });
-
-  it('refresh loads what the server has (e.g. records from another session)', async () => {
-    const server = createFakeServer();
-    await server.apiFor(P1).postReading({ id: 'x', at: 1, level: 2 });
-    const { store } = setup(P1, server);
-    await store.refresh();
-    expect(store.getSnapshot().readings).toEqual([{ id: 'x', at: 1, level: 2 }]);
-  });
-
-  it('keeps cached data when refresh fails offline', async () => {
-    const server = createFakeServer();
-    const { store } = setup(P1, server);
-    store.addReading(5);
-    await flush();
-    server.state.offline = true;
-    await store.refresh();
-    expect(store.getSnapshot().readings).toHaveLength(1);
-  });
-
-  it('resetToSample replaces this patient’s records on the server', async () => {
+  it('drops a reading the server rejects for good, so it does not block the next one', async () => {
     const { store, server } = setup();
-    store.addReading(1);
+    server.state.rejectNext = 1;
+    store.addReading(3, 1000);
+    store.addReading(5, 1001);
     await flush();
-    await store.resetToSample();
-    expect(server.data(P1).readings).toHaveLength(26);
-    expect(store.getSnapshot().readings).toHaveLength(26);
-  });
-
-  it('two devices never see each other’s records', async () => {
-    const server = createFakeServer();
-    const a = setup(P1, server);
-    const b = setup(P2, server, { ...window.localStorage, getItem: () => null, setItem: () => {} } as unknown as Storage);
-    a.store.addReading(9);
-    b.store.addDose('M', '1');
-    await flush();
-    await a.store.refresh();
-    await b.store.refresh();
-    expect(a.store.getSnapshot().readings).toHaveLength(1);
-    expect(a.store.getSnapshot().doses).toHaveLength(0);
-    expect(b.store.getSnapshot().readings).toHaveLength(0);
-    expect(b.store.getSnapshot().doses).toHaveLength(1);
+    await store.flush();
+    expect(server.data(P1).readings).toMatchObject([{ level: 5 }]);
   });
 
   it('keeps unsent readings when the server does not know the patient (401) instead of dropping them', async () => {
@@ -123,9 +58,44 @@ describe('store', () => {
     server.state.unknownPatient = true;
     store.addReading(6, 5000);
     await flush();
-    expect(store.getSnapshot().readings).toMatchObject([{ level: 6 }]);
+    expect(server.data(P1).readings).toHaveLength(0);
     server.state.unknownPatient = false;
-    await store.refresh();
+    await store.flush();
     expect(server.data(P1).readings).toMatchObject([{ level: 6 }]);
+  });
+
+  it('keeps each patient’s unsent readings apart', async () => {
+    const server = createFakeServer();
+    const a = setup(P1, server);
+    const b = setup(P2, server);
+    a.store.addReading(1);
+    b.store.addReading(9);
+    await flush();
+    expect(server.data(P1).readings.map((r) => r.level)).toEqual([1]);
+    expect(server.data(P2).readings.map((r) => r.level)).toEqual([9]);
+  });
+
+  describe('data left by older versions of the app', () => {
+    it('removes the history they cached on the phone', () => {
+      window.localStorage.setItem(`painApp.cache.v1:${P1}`, JSON.stringify({ readings: [{ id: 'r', at: 1, level: 5 }], doses: [] }));
+      window.localStorage.setItem(`painApp.cache.v1:${P2}`, '{}');
+      window.localStorage.setItem('painApp.lang', 'pl');
+      setup();
+      expect(window.localStorage.getItem(`painApp.cache.v1:${P1}`)).toBeNull();
+      expect(window.localStorage.getItem(`painApp.cache.v1:${P2}`)).toBeNull();
+      expect(window.localStorage.getItem('painApp.lang')).toBe('pl');
+    });
+
+    it('still sends their unsent readings, but not their unsent doses', async () => {
+      window.localStorage.setItem(`painApp.outbox.v1:${P1}`, JSON.stringify([
+        { kind: 'dose', item: { id: 'd1', at: 1, drug: 'P', by: '214' } },
+        { kind: 'reading', item: { id: 'r1', at: 2, level: 8 } },
+        { kind: 'reading', item: 'corrupt' },
+      ]));
+      const { store, server } = setup();
+      await store.flush();
+      expect(server.data(P1)).toEqual({ readings: [{ id: 'r1', at: 2, level: 8 }], doses: [] });
+      expect(JSON.parse(window.localStorage.getItem(`painApp.outbox.v1:${P1}`)!)).toEqual([]);
+    });
   });
 });

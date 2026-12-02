@@ -30,6 +30,8 @@ export interface Patient {
   label: string;
   /** Epoch milliseconds. */
   createdAt: number;
+  /** When a phone last joined with one of the patient's invite codes (epoch ms); absent until then. */
+  linkedAt?: number;
 }
 
 /** A single-use code that links a patient's phone to a patient on the staff list. */
