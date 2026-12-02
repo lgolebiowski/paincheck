@@ -1,0 +1,24 @@
+{
+  "name": "paincheck",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "npm@11.19.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "infra"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@paincheck/patient",
+    "dev:api": "turbo run dev --filter=@paincheck/server",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "start": "turbo run build --filter=@paincheck/patient && npm run start -w @paincheck/server"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13"
+  }
+}

@@ -13,7 +13,9 @@ import type { Construct } from 'constructs';
 /** The reminder Lambda sleeps until the reminder is due, so the delay must fit inside its timeout. */
 export const MAX_REMINDER_DELAY_SECONDS = 45;
 const FUNCTION_NAME = 'paincheck-api';
-const appDir = resolve(import.meta.dirname, '../../app');
+const repoRoot = resolve(import.meta.dirname, '../..');
+const serverDir = resolve(repoRoot, 'apps/server');
+const patientDir = resolve(repoRoot, 'apps/patient');
 
 export interface PaincheckStackProps extends StackProps {
   /** Delay between a dose and its reminder push. */
@@ -49,9 +51,10 @@ export class PaincheckStack extends Stack {
     // --- API --------------------------------------------------------------------------------
     const api = new NodejsFunction(this, 'Api', {
       functionName: FUNCTION_NAME, // fixed so the function can be granted permission to invoke itself
-      entry: resolve(appDir, 'server/src/lambda.ts'),
-      projectRoot: appDir,
-      depsLockFilePath: resolve(appDir, 'package-lock.json'),
+      entry: resolve(serverDir, 'src/lambda.ts'),
+      // npm workspaces: one lockfile at the repo root.
+      projectRoot: repoRoot,
+      depsLockFilePath: resolve(repoRoot, 'package-lock.json'),
       runtime: lambda.Runtime.NODEJS_22_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
@@ -121,7 +124,7 @@ export class PaincheckStack extends Stack {
     });
 
     new s3deploy.BucketDeployment(this, 'DeploySite', {
-      sources: [s3deploy.Source.asset(props.frontendDir ?? resolve(appDir, 'dist'))],
+      sources: [s3deploy.Source.asset(props.frontendDir ?? resolve(patientDir, 'dist'))],
       destinationBucket: bucket,
       distribution,
       distributionPaths: ['/*'],

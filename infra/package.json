@@ -1,5 +1,5 @@
 {
-  "name": "paincheck-infra",
+  "name": "@paincheck/infra",
   "version": "0.1.0",
   "description": "",
   "directories": {
@@ -7,12 +7,12 @@
     "test": "test"
   },
   "scripts": {
-    "build": "npm --prefix ../app run build",
+    "build:site": "turbo run build --filter=@paincheck/patient",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "synth": "npm run build && cdk synth",
-    "diff": "npm run build && cdk diff",
-    "deploy": "npm run build && cdk deploy",
+    "synth": "npm run build:site && cdk synth",
+    "diff": "npm run build:site && cdk diff",
+    "deploy": "npm run build:site && cdk deploy",
     "destroy": "cdk destroy",
     "cdk": "cdk"
   },
@@ -25,6 +25,8 @@
     "constructs": "^10.8.1"
   },
   "devDependencies": {
+    "@paincheck/patient": "*",
+    "@paincheck/server": "*",
     "@types/node": "^26.6.7",
     "aws-cdk": "^2.1149.0",
     "esbuild": "^0.28.2",
