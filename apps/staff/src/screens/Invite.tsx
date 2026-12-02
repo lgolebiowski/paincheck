@@ -7,7 +7,7 @@ import type { Invite as InviteCode, Patient } from '@paincheck/shared/domain/typ
 import type { PatientInvite } from '../api/client';
 import { Header, styles } from '../components/Header';
 import { QrCode } from '../components/QrCode';
-import { patientAppUrl } from '../config';
+import { usePatientAppUrl } from '../config';
 import { useLang } from '../i18n/LangContext';
 import { useStaffApi } from '../session/Session';
 
@@ -31,6 +31,7 @@ export function Invite() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<'failed' | 'gone' | null>(null);
   const v = t.invite;
+  const appUrl = usePatientAppUrl();
 
   const create = async () => {
     setBusy(true);
@@ -45,7 +46,7 @@ export function Invite() {
   };
 
   const invite = shown.invite?.patientId === id ? shown.invite : undefined;
-  const url = invite ? patientAppUrl() + joinPath(invite.code) : '';
+  const url = invite ? appUrl + joinPath(invite.code) : '';
   const until = invite ? new Date(invite.expiresAt).toLocaleString(t.locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
 
   return (
