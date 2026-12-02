@@ -1,13 +1,14 @@
 import { ApiError } from '@paincheck/shared/api/http';
 import { INVITE_ALPHABET, INVITE_CODE_LENGTH } from '@paincheck/shared/domain/invite';
 import { parsePatientLabel } from '@paincheck/shared/domain/patient';
-import type { Invite, Patient } from '@paincheck/shared/domain/types';
+import type { Invite, Patient, PatientData } from '@paincheck/shared/domain/types';
 import type { StaffApi } from '../api/client';
 
 /** In-memory stand-in for the staff API: checks the key like the server does, with switches for offline and "staff access off". */
 export function createFakeStaffServer(key = 'right-key') {
   const patients: Patient[] = [];
   const invites: Invite[] = [];
+  const histories = new Map<string, PatientData>();
   const state = { key, offline: false, disabled: false };
   let clock = Date.UTC(2026, 11, 2, 9, 0);
   let n = 0;
@@ -33,6 +34,14 @@ export function createFakeStaffServer(key = 'right-key') {
     seed(...labels: string[]) {
       for (const label of labels) patients.push({ id: `seed-${++n}`, label, createdAt: (clock += 60_000) });
     },
+    /** As if the patient's phone joined. */
+    link(id: string) {
+      const p = patients.find((x) => x.id === id)!;
+      p.linkedAt = (clock += 60_000);
+    },
+    setHistory(id: string, data: PatientData) {
+      histories.set(id, data);
+    },
     createApi(given: string): StaffApi {
       return {
         async listPatients() {
@@ -46,6 +55,12 @@ export function createFakeStaffServer(key = 'right-key') {
           const p: Patient = { id: `p-${++n}`, label: clean, createdAt: (clock += 60_000) };
           patients.push(p);
           return { patient: p, invite: newInvite(p.id) };
+        },
+        async getHistory(id) {
+          check(given);
+          const p = patients.find((x) => x.id === id);
+          if (!p) throw new ApiError(404, 'no such patient');
+          return { patient: p, data: structuredClone(histories.get(id) ?? { readings: [], doses: [] }) };
         },
         async invitePatient(id) {
           check(given);

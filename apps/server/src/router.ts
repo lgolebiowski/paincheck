@@ -4,7 +4,7 @@ import { parsePatientLabel } from '@paincheck/shared/domain/patient';
 import type { PatientsService } from './patients';
 import type { RecordsService } from './records';
 import type { ReminderService } from './reminders';
-import type { DrugCode, Dose, Lang, PatientData, Reading, StoredSubscription } from './types';
+import type { Lang, Reading, StoredSubscription } from './types';
 
 export interface ApiRequest {
   method: string;
@@ -26,19 +26,15 @@ export interface RouterDeps {
 export interface ApiResponse { status: number; body?: unknown }
 export type Router = (req: ApiRequest) => Promise<ApiResponse>;
 
-/** Largest request body accepted (a 500+500 item import fits comfortably). */
+/** Largest request body accepted. */
 export const MAX_BODY_BYTES = 100_000;
-/** Largest bulk import accepted by PUT /api/data. */
-export const MAX_IMPORT_ITEMS = 500;
-/** Readings/doses stamped further than this in the future are rejected (clock skew allowance). */
+/** Readings stamped further than this in the future are rejected (clock skew allowance). */
 const MAX_FUTURE_MS = 5 * 60_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const STAFF_ID = /^[A-Za-z0-9]{1,16}$/;
 
 const isLang = (x: unknown): x is Lang => x === 'en' || x === 'pl';
-const isDrug = (x: unknown): x is DrugCode => x === 'P' || x === 'M';
 const isStr = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length < 2048;
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const bad = (error: string): ApiResponse => ({ status: 400, body: { error } });
@@ -61,23 +57,6 @@ function parseReading(x: unknown, now: number): Reading | null {
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 10) return null;
   if (typeof at !== 'number' || !Number.isFinite(at) || at < 0 || at > now + MAX_FUTURE_MS) return null;
   return { id: x.id, at, level };
-}
-
-function parseDose(x: unknown, now: number): Dose | null {
-  if (!isObj(x) || typeof x.id !== 'string' || !RECORD_ID.test(x.id)) return null;
-  const { drug, at, by } = x;
-  if (!isDrug(drug) || typeof by !== 'string' || !STAFF_ID.test(by)) return null;
-  if (typeof at !== 'number' || !Number.isFinite(at) || at < 0 || at > now + MAX_FUTURE_MS) return null;
-  return { id: x.id, at, drug, by };
-}
-
-function parseData(body: unknown, now: number): PatientData | null {
-  if (!isObj(body) || !Array.isArray(body.readings) || !Array.isArray(body.doses)) return null;
-  if (body.readings.length > MAX_IMPORT_ITEMS || body.doses.length > MAX_IMPORT_ITEMS) return null;
-  const readings = body.readings.map((r) => parseReading(r, now));
-  const doses = body.doses.map((d) => parseDose(d, now));
-  if (readings.includes(null) || doses.includes(null)) return null;
-  return { readings: readings as Reading[], doses: doses as Dose[] };
 }
 
 /** Constant-time comparison; hashing first makes the inputs equal length. */
@@ -110,6 +89,12 @@ export function createRouter(
         return { status: 201, body: await patients.add(label) };
       }
       default: {
+        const history = /^GET \/api\/staff\/patients\/([^/]+)\/history$/.exec(route);
+        if (history) {
+          const id = history[1]!;
+          const found = isPatientId(id) ? await patients.history(id) : null;
+          return found ? { status: 200, body: found } : { status: 404, body: { error: 'no such patient' } };
+        }
         const invite = /^POST \/api\/staff\/patients\/([^/]+)\/invite$/.exec(route);
         if (invite) {
           const id = invite[1]!;
@@ -135,7 +120,8 @@ export function createRouter(
       return id ? { status: 200, body: { patientId: id } } : { status: 404, body: { error: 'invalid or expired code' } };
     }
 
-    // Every other endpoint acts on one patient's data: only patients staff added (and whose phone joined) may use it.
+    // Patient endpoints: send readings, manage push, snooze. A patient can't read their history or record doses; those are for staff.
+    // Only patients staff added (and whose phone joined) may use them.
     if (!isPatientId(patientId) || !(await patients.exists(patientId))) return { status: 401, body: { error: 'missing or unknown patient id' } };
     const b = isObj(body) ? body : {};
 
@@ -152,23 +138,10 @@ export function createRouter(
         return { status: 204 };
       case 'POST /api/push/test':
         return { status: 200, body: { sent: await reminders.notify(patientId) } };
-      case 'GET /api/data':
-        return { status: 200, body: await records.getData(patientId) };
-      case 'PUT /api/data': {
-        const data = parseData(body, now());
-        if (!data) return bad('invalid data');
-        await records.replaceData(patientId, data);
-        return { status: 204 };
-      }
       case 'POST /api/readings': {
         const reading = parseReading(body, now());
         if (!reading) return bad('invalid reading');
         return { status: 201, body: await records.recordReading(patientId, reading) };
-      }
-      case 'POST /api/doses': {
-        const dose = parseDose(body, now());
-        if (!dose) return bad('invalid dose');
-        return { status: 201, body: await records.recordDose(patientId, dose) };
       }
       case 'POST /api/reminders/snooze':
         return { status: 200, body: { dueAt: (await reminders.snooze(patientId)).dueAt } };

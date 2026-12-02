@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { LangToggle } from '@paincheck/shared/components/LangToggle';
 import { PushToggle } from '../components/PushToggle';
 import { PAIN_LEVELS, painCategory, painColors } from '@paincheck/shared/domain/painScale';
@@ -8,12 +7,6 @@ import { useLang } from '../i18n/LangContext';
 import { useStore } from '../storage/StoreContext';
 
 type Step = { kind: 'pick' } | { kind: 'confirm'; level: PainLevel } | { kind: 'saved'; level: PainLevel; at: number };
-
-const HistoryIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" />
-  </svg>
-);
 
 export function PainCheck() {
   const { t } = useLang();
@@ -52,7 +45,6 @@ export function PainCheck() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <button type="button" className="btn btn-primary" onClick={() => setStep({ kind: 'pick' })}>{t.saved.done}</button>
-          <Link to="/history" className="btn btn-secondary" style={{ height: 64, fontSize: 20 }}>{t.common.viewHistory}</Link>
         </div>
       </div>
     );
@@ -63,11 +55,8 @@ export function PainCheck() {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <header style={{ padding: '20px 20px 16px', display: 'flex', flexDirection: 'column', gap: 12, borderBottom: '1px solid #e5e5e5' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <LangToggle />
-          <Link to="/history" style={{ height: 44, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '0 16px', border: '1px solid #d4d4d4', borderRadius: 10, background: '#fff', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>
-            <HistoryIcon />{t.common.viewHistory}
-          </Link>
         </div>
         <h1 style={{ margin: 0, fontSize: 28, lineHeight: '34px', fontWeight: 700, letterSpacing: '-0.02em' }}>{t.pick.title}</h1>
         <p style={{ margin: 0, fontSize: 16, lineHeight: '22px', color: '#525252' }}>{t.pick.sub}</p>

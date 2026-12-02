@@ -13,6 +13,8 @@ export interface Repo {
   listPatients(): Promise<Patient[]>;
   /** The patient, if staff added them. */
   getPatient(id: string): Promise<Patient | null>;
+  /** Records that a phone joined as this patient. */
+  markLinked(id: string, at: number): Promise<void>;
   putInvite(invite: Invite): Promise<void>;
   /**
    * Atomically uses up an invite code. Returns its patient id only to the one caller that claimed it before it expired;
@@ -53,6 +55,12 @@ export function createFileRepo(store: DbStore): Repo & { listAllReminders(): { p
     async getPatient(id) {
       // Read without store.patient(), which would create an empty record for an unknown id.
       return store.get().patients[id]?.profile ?? null;
+    },
+    async markLinked(id, at) {
+      const profile = store.get().patients[id]?.profile;
+      if (!profile) return;
+      profile.linkedAt = at;
+      store.save();
     },
     async putInvite(invite) {
       store.get().invites[invite.code] = invite;

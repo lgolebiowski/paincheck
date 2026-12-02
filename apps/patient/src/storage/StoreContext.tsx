@@ -1,5 +1,4 @@
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
-import type { PatientData } from '@paincheck/shared/domain/types';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { Store } from './store';
 
 const Ctx = createContext<Store | null>(null);
@@ -12,9 +11,4 @@ export function useStore(): Store {
   const s = useContext(Ctx);
   if (!s) throw new Error('useStore must be used inside StoreProvider');
   return s;
-}
-
-export function usePatientData(): PatientData {
-  const s = useStore();
-  return useSyncExternalStore(s.subscribe, s.getSnapshot);
 }

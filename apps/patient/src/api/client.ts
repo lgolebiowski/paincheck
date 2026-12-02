@@ -1,11 +1,9 @@
 import { ApiError, createCall, type FetchLike } from '@paincheck/shared/api/http';
-import type { Dose, PatientData, Reading } from '@paincheck/shared/domain/types';
+import type { Reading } from '@paincheck/shared/domain/types';
 
+/** What a patient's phone may do: send readings and manage reminders. It cannot read history or record doses. */
 export interface Api {
-  getData(): Promise<PatientData>;
   postReading(r: Reading): Promise<void>;
-  postDose(d: Dose): Promise<void>;
-  putData(data: PatientData): Promise<void>;
   pushKey(): Promise<string>;
   subscribe(subscription: unknown, lang: string): Promise<void>;
   unsubscribe(endpoint: string): Promise<void>;
@@ -26,10 +24,7 @@ export function createApi(patientId: string, fetchImpl: FetchLike = (i, init) =>
   const call = createCall({ 'x-patient-id': patientId }, watched);
 
   return {
-    getData: () => call('GET', '/api/data') as Promise<PatientData>,
     postReading: async (r) => void (await call('POST', '/api/readings', r)),
-    postDose: async (d) => void (await call('POST', '/api/doses', d)),
-    putData: async (data) => void (await call('PUT', '/api/data', data)),
     pushKey: async () => ((await call('GET', '/api/push/key')) as { publicKey: string }).publicKey,
     subscribe: async (subscription, lang) => void (await call('POST', '/api/push/subscribe', { subscription, lang })),
     unsubscribe: async (endpoint) => void (await call('POST', '/api/push/unsubscribe', { endpoint })),

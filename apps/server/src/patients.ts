@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { INVITE_ALPHABET, INVITE_CODE_LENGTH, INVITE_TTL_MS } from '@paincheck/shared/domain/invite';
 import type { Repo } from './repo';
-import type { Invite, Patient } from './types';
+import type { Invite, Patient, PatientData } from './types';
 
 /** A fresh random invite code (about 49 bits). */
 export function newInviteCode(): string {
@@ -42,9 +42,17 @@ export class PatientsService {
     return patient ? { patient, invite: await this.createInvite(patient.id) } : null;
   }
 
-  /** Uses up an invite code; returns the patient id it links to, or null if the code is unknown, used or expired. */
-  join(code: string): Promise<string | null> {
-    return this.repo.claimInvite(code, this.now());
+  /** Uses up an invite code and records that a phone is now linked; returns the patient id, or null if the code is unknown, used or expired. */
+  async join(code: string): Promise<string | null> {
+    const id = await this.repo.claimInvite(code, this.now());
+    if (id) await this.repo.markLinked(id, this.now());
+    return id;
+  }
+
+  /** A patient's readings and doses for staff, or null if there is no such patient. */
+  async history(patientId: string): Promise<{ patient: Patient; data: PatientData } | null> {
+    const patient = await this.repo.getPatient(patientId);
+    return patient ? { patient, data: await this.repo.getData(patientId) } : null;
   }
 
   private async createInvite(patientId: string): Promise<Invite> {

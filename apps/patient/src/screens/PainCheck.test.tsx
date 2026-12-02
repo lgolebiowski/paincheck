@@ -23,30 +23,35 @@ describe('PainCheck flow', () => {
   beforeEach(() => window.localStorage.clear());
 
   it('records a reading only after confirmation', async () => {
-    const { store, server } = setup();
-    const before = store.getSnapshot().readings.length;
+    const { server } = setup();
     await userEvent.click(screen.getByRole('button', { name: /pain level 7/i }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    expect(store.getSnapshot().readings).toHaveLength(before);
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
-    expect(store.getSnapshot().readings).toHaveLength(before + 1);
-    expect(store.getSnapshot().readings.at(-1)?.level).toBe(7);
-    await waitFor(() => expect(server.data(PID).readings.at(-1)?.level).toBe(7));
+    await waitFor(() => expect(server.data(PID).readings.map((r) => r.level)).toEqual([7]));
     expect(screen.getByText('Thank you')).toBeInTheDocument();
   });
 
   it('cancelling does not record', async () => {
-    const { store } = setup();
-    const before = store.getSnapshot().readings.length;
+    const { server } = setup();
     await userEvent.click(screen.getByRole('button', { name: /pain level 3/i }));
     await userEvent.click(screen.getByRole('button', { name: 'No' }));
-    expect(store.getSnapshot().readings).toHaveLength(before);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(server.data(PID).readings).toHaveLength(0);
   });
 
   it('switches to Polish', async () => {
     setup();
     await userEvent.click(screen.getByRole('button', { name: 'PL' }));
     expect(screen.getByRole('heading', { name: 'Jak bardzo Cię teraz boli?' })).toBeInTheDocument();
+  });
+
+  it('offers no way to see past readings, before or after recording one', async () => {
+    setup();
+    expect(screen.queryByRole('link', { name: /history/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /pain level 5/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(screen.getByText('Thank you')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

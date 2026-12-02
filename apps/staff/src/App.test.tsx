@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { LangProvider } from './i18n/LangContext';
 import { SessionProvider } from './session/Session';
+import { sampleData } from '@paincheck/shared/domain/seed';
 import { createFakeStaffServer } from './test/fakeStaffServer';
 
 const KEY_STORAGE = 'painStaff.key';
@@ -178,5 +179,52 @@ describe('staff app', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'PL' }));
     expect(screen.getByRole('heading', { name: 'Pacjenci' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Dodaj pacjenta' })).toBeInTheDocument();
+  });
+
+  describe('linked phones and patient history', () => {
+    it('offers Link phone only for patients whose phone is not linked yet', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 1', 'Bed 2');
+      server.link(server.patients[0]!.id);
+      view();
+      await screen.findByRole('list', { name: 'Patients' });
+      expect(screen.queryByRole('link', { name: 'Link phone for Bed 1' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Link phone for Bed 2' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open pain history for Bed 1' })).toHaveTextContent(/Phone linked/);
+      expect(screen.getByRole('link', { name: 'Open pain history for Bed 2' })).toHaveTextContent('No phone linked yet');
+    });
+
+    it('tapping a patient opens their pain history', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 12');
+      const id = server.patients[0]!.id;
+      server.link(id);
+      server.setHistory(id, sampleData());
+      view();
+      await userEvent.click(await screen.findByRole('link', { name: 'Open pain history for Bed 12' }));
+      expect(await screen.findByRole('heading', { name: 'Pain history · Bed 12' })).toBeInTheDocument();
+      expect(screen.getByText('Average pain')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: /Pain readings from/ })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Timeline' })).toBeInTheDocument();
+      expect(screen.getAllByText(/Morphine 2.5 mg/).length).toBeGreaterThan(0);
+      // The phone is linked, so no linking is offered here either.
+      expect(screen.queryByRole('link', { name: /link/i })).not.toBeInTheDocument();
+    });
+
+    it('shows an empty history and offers to link a phone', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 3');
+      view();
+      await userEvent.click(await screen.findByRole('link', { name: 'Open pain history for Bed 3' }));
+      expect(await screen.findByText('No pain readings yet.')).toBeInTheDocument();
+      expect(screen.getByText('No phone linked yet')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('link', { name: 'Link phone' }));
+      expect(screen.getByRole('heading', { name: 'Link phone · Bed 3' })).toBeInTheDocument();
+    });
+
+    it('says so when the patient no longer exists', async () => {
+      setup({ signedInAs: 'right-key', path: '/patients/missing' }).view();
+      expect(await screen.findByRole('alert')).toHaveTextContent('This patient is no longer on the list.');
+    });
   });
 });
