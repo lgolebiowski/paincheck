@@ -22,7 +22,7 @@
     "@paincheck/server#dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["DATA_DIR", "PORT", "REMINDER_DELAY_MS", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
+      "passThroughEnv": ["DATA_DIR", "PORT", "REMINDER_DELAY_MS", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "STAFF_KEY"]
     }
   }
 }

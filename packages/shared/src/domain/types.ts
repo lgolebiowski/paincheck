@@ -22,3 +22,12 @@ export interface PatientData {
   readings: Reading[];
   doses: Dose[];
 }
+
+/** A patient on the staff list, added by staff. */
+export interface Patient {
+  id: string;
+  /** How staff recognise the patient: a bed or room label, not their name. */
+  label: string;
+  /** Epoch milliseconds. */
+  createdAt: number;
+}

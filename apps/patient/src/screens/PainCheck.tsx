@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LangToggle } from '../components/LangToggle';
+import { LangToggle } from '@paincheck/shared/components/LangToggle';
 import { PushToggle } from '../components/PushToggle';
 import { PAIN_LEVELS, painCategory, painColors } from '@paincheck/shared/domain/painScale';
 import type { PainLevel } from '@paincheck/shared/domain/types';

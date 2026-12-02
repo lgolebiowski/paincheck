@@ -1,12 +1,5 @@
+import { createCall, type FetchLike } from '@paincheck/shared/api/http';
 import type { Dose, PatientData, Reading } from '@paincheck/shared/domain/types';
-
-export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
-  }
-}
-
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface Api {
   getData(): Promise<PatientData>;
@@ -20,16 +13,8 @@ export interface Api {
 }
 
 /** Typed calls to the backend. Every call carries this instance's patient id. */
-export function createApi(patientId: string, fetchImpl: FetchLike = (i, init) => fetch(i, init)): Api {
-  async function call(method: string, path: string, body?: unknown): Promise<unknown> {
-    const res = await fetchImpl(path, {
-      method,
-      headers: { 'x-patient-id': patientId, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!res.ok) throw new ApiError(res.status, `${method} ${path} failed with ${res.status}`);
-    return res.status === 204 ? undefined : res.json();
-  }
+export function createApi(patientId: string, fetchImpl?: FetchLike): Api {
+  const call = createCall({ 'x-patient-id': patientId }, fetchImpl);
 
   return {
     getData: () => call('GET', '/api/data') as Promise<PatientData>,

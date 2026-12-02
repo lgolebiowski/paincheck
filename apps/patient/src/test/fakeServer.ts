@@ -1,4 +1,5 @@
-import { ApiError, type Api } from '../api/client';
+import { ApiError } from '@paincheck/shared/api/http';
+import type { Api } from '../api/client';
 import type { Dose, PatientData, Reading } from '@paincheck/shared/domain/types';
 
 /** In-memory stand-in for the backend: one record set per patient id, with an offline switch. */
