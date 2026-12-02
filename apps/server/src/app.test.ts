@@ -14,7 +14,10 @@ const NOW = 10_000_000;
 
 function setup() {
   const send = vi.fn(async () => {});
-  const repo = createFileRepo(createDbStore(null));
+  const db = createDbStore(null);
+  // Patient endpoints only serve patients staff added.
+  for (const id of [A, B]) db.patient(id).profile = { id, label: `Bed ${id.slice(0, 1)}`, createdAt: 0 };
+  const repo = createFileRepo(db);
   const reminders = new ReminderService({ repo, send, dispatch: async () => {}, now: () => NOW });
   const deps = { reminders, records: new RecordsService(repo, reminders, () => NOW), patients: new PatientsService(repo, () => NOW), getStaffKey: async () => null };
   return { app: createApp(deps, 'PUBKEY', () => NOW), send };
@@ -31,6 +34,8 @@ describe('API', () => {
     const { app } = setup();
     await request(app).get('/api/data').expect(401);
     await request(app).get('/api/data').set(as('not-a-uuid')).expect(401);
+    // A well-formed id that staff never added (e.g. one an old app version made up) is refused too.
+    await request(app).get('/api/data').set(as('33333333-3333-4333-8333-333333333333')).expect(401);
     await request(app).post('/api/readings').send({ id: 'r', at: NOW, level: 3 }).expect(401);
   });
 

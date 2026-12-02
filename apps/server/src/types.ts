@@ -1,6 +1,6 @@
-import type { Dose, DrugCode, Lang, Patient, PatientData, Reading } from '@paincheck/shared/domain/types';
+import type { Dose, DrugCode, Invite, Lang, Patient, PatientData, Reading } from '@paincheck/shared/domain/types';
 
-export type { Dose, DrugCode, Lang, Patient, PatientData, Reading };
+export type { Dose, DrugCode, Invite, Lang, Patient, PatientData, Reading };
 
 export interface StoredSubscription {
   endpoint: string;
@@ -29,6 +29,8 @@ export interface PatientRecord {
 
 export interface Db {
   patients: Record<string, PatientRecord>;
+  /** Unused invite codes, by code. */
+  invites: Record<string, Invite>;
 }
 
 export interface PushPayload {

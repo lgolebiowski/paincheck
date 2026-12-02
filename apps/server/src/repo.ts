@@ -1,9 +1,9 @@
 import type { DbStore } from './db';
-import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+import type { Dose, Invite, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
 
 /**
  * Per-patient storage. Every method is scoped by `patientId`, so one patient can never read or affect another's data.
- * The exceptions are the staff list of patients (`putPatient`, `listPatients`), which only staff routes use.
+ * The exceptions are the staff list of patients and invite codes, which only staff routes and joining use.
  * Implemented by a JSON file (local) and DynamoDB (AWS).
  */
 export interface Repo {
@@ -11,6 +11,14 @@ export interface Repo {
   putPatient(p: Patient): Promise<void>;
   /** Every patient staff have added, in no particular order. */
   listPatients(): Promise<Patient[]>;
+  /** The patient, if staff added them. */
+  getPatient(id: string): Promise<Patient | null>;
+  putInvite(invite: Invite): Promise<void>;
+  /**
+   * Atomically uses up an invite code. Returns its patient id only to the one caller that claimed it before it expired;
+   * otherwise null. A used code is gone.
+   */
+  claimInvite(code: string, now: number): Promise<string | null>;
   listSubscriptions(patientId: string): Promise<StoredSubscription[]>;
   putSubscription(patientId: string, sub: StoredSubscription): Promise<void>;
   deleteSubscription(patientId: string, endpoint: string): Promise<void>;
@@ -41,6 +49,22 @@ export function createFileRepo(store: DbStore): Repo & { listAllReminders(): { p
     },
     async listPatients() {
       return Object.values(store.get().patients).flatMap((rec) => (rec.profile ? [rec.profile] : []));
+    },
+    async getPatient(id) {
+      // Read without store.patient(), which would create an empty record for an unknown id.
+      return store.get().patients[id]?.profile ?? null;
+    },
+    async putInvite(invite) {
+      store.get().invites[invite.code] = invite;
+      store.save();
+    },
+    async claimInvite(code, now) {
+      const invites = store.get().invites;
+      const invite = invites[code];
+      if (!invite) return null;
+      delete invites[code];
+      store.save();
+      return invite.expiresAt > now ? invite.patientId : null;
     },
     async listSubscriptions(p) {
       return [...store.patient(p).subscriptions];

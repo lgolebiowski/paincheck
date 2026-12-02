@@ -117,4 +117,15 @@ describe('store', () => {
     expect(b.store.getSnapshot().readings).toHaveLength(0);
     expect(b.store.getSnapshot().doses).toHaveLength(1);
   });
+
+  it('keeps unsent readings when the server does not know the patient (401) instead of dropping them', async () => {
+    const { store, server } = setup();
+    server.state.unknownPatient = true;
+    store.addReading(6, 5000);
+    await flush();
+    expect(store.getSnapshot().readings).toMatchObject([{ level: 6 }]);
+    server.state.unknownPatient = false;
+    await store.refresh();
+    expect(server.data(P1).readings).toMatchObject([{ level: 6 }]);
+  });
 });

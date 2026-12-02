@@ -5,7 +5,7 @@ import type { Dose, PatientData, Reading } from '@paincheck/shared/domain/types'
 /** In-memory stand-in for the backend: one record set per patient id, with an offline switch. */
 export function createFakeServer() {
   const patients = new Map<string, PatientData>();
-  const state = { offline: false, rejectNext: 0 };
+  const state = { offline: false, rejectNext: 0, unknownPatient: false };
   const rec = (p: string): PatientData => {
     let d = patients.get(p);
     if (!d) patients.set(p, (d = { readings: [], doses: [] }));
@@ -13,6 +13,7 @@ export function createFakeServer() {
   };
   const guard = () => {
     if (state.offline) throw new TypeError('Failed to fetch');
+    if (state.unknownPatient) throw new ApiError(401, 'missing or unknown patient id');
     if (state.rejectNext > 0) {
       state.rejectNext--;
       throw new ApiError(400, 'rejected');

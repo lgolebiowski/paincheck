@@ -1,0 +1,48 @@
+{
+  "artboards": [
+    {
+      "file": "StaffAlert.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Notifications (lock screen)",
+      "is_interactive": true,
+      "radius": 24
+    },
+    {
+      "file": "PatientsPhone.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Patient list",
+      "is_interactive": true,
+      "radius": 24
+    },
+    {
+      "file": "HistoryStaff.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Pain history · add visit",
+      "is_interactive": true,
+      "radius": 24
+    }
+  ],
+  "annotations": [
+    {
+      "id": "title",
+      "x": 0,
+      "y": -260,
+      "w": 240,
+      "maxW": 1330,
+      "text": "Staff mobile app",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

@@ -214,7 +214,7 @@ export function History() {
 
         <section aria-label="Reminders" style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12, padding: 14 }}><PushToggle /></section>
 
-        <StaffPanel t={t} onDose={(drug, by) => store.addDose(drug, by)} onReset={() => store.resetToSample()} deviceId={patientId.slice(-6)} />
+        <StaffPanel t={t} onDose={(drug, by) => store.addDose(drug, by)} onReset={() => store.resetToSample()} deviceId={patientId?.slice(-6) ?? ''} />
       </div>
     </Shell>
   );

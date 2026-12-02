@@ -95,7 +95,8 @@ export function createStore(o: StoreOptions): Store {
         else await o.api.postDose(next.item);
       } catch (e) {
         // Rejected for good (bad request): drop it so it cannot block everything behind it. Otherwise retry later.
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
+        // 401 is not about the record: the phone isn't (or is no longer) linked to a patient, so keep it.
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 408 && e.status !== 429) {
           console.error('Dropping record the server rejected', e);
         } else {
           return;
