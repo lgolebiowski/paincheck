@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { normalizeInviteCode } from '@paincheck/shared/domain/invite';
 import { parsePatientLabel } from '@paincheck/shared/domain/patient';
 import type { PatientsService } from './patients';
 import type { RecordsService } from './records';
@@ -108,8 +109,15 @@ export function createRouter(
         if (!label) return bad('invalid label');
         return { status: 201, body: await patients.add(label) };
       }
-      default:
+      default: {
+        const invite = /^POST \/api\/staff\/patients\/([^/]+)\/invite$/.exec(route);
+        if (invite) {
+          const id = invite[1]!;
+          const created = isPatientId(id) ? await patients.invite(id) : null;
+          return created ? { status: 201, body: created } : { status: 404, body: { error: 'no such patient' } };
+        }
         return { status: 404, body: { error: 'not found' } };
+      }
     }
   }
 
@@ -120,8 +128,15 @@ export function createRouter(
     if (!route.includes('/api/')) return { status: 404, body: { error: 'not found' } };
     if (path.startsWith('/api/staff/')) return staffRoute(route, body, staffKey);
 
-    // Every other endpoint acts on one patient's data; without a valid id there is nothing to act on.
-    if (!isPatientId(patientId)) return { status: 401, body: { error: 'missing or invalid patient id' } };
+    // A phone swaps a single-use invite code for its patient id. Unknown, used and expired codes all get the same answer.
+    if (route === 'POST /api/join') {
+      const code = normalizeInviteCode(isObj(body) ? body.code : undefined);
+      const id = code ? await patients.join(code) : null;
+      return id ? { status: 200, body: { patientId: id } } : { status: 404, body: { error: 'invalid or expired code' } };
+    }
+
+    // Every other endpoint acts on one patient's data: only patients staff added (and whose phone joined) may use it.
+    if (!isPatientId(patientId) || !(await patients.exists(patientId))) return { status: 401, body: { error: 'missing or unknown patient id' } };
     const b = isObj(body) ? body : {};
 
     switch (route) {

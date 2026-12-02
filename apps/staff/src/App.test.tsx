@@ -24,7 +24,7 @@ const signIn = async (key: string) => {
   await userEvent.type(screen.getByLabelText('Staff key'), key);
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 };
-const listedLabels = () => within(screen.getByRole('list', { name: 'Patients' })).getAllByRole('listitem').map((li) => li.firstChild?.textContent);
+const listedLabels = () => within(screen.getByRole('list', { name: 'Patients' })).getAllByRole('listitem').map((li) => li.querySelector('span span')?.textContent);
 
 describe('staff app', () => {
   beforeEach(() => window.localStorage.clear());
@@ -105,7 +105,7 @@ describe('staff app', () => {
   });
 
   describe('adding a patient', () => {
-    it('validates the label, adds the patient and returns to the list', async () => {
+    it('validates the label, adds the patient and shows their invite code straight away', async () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
       server.seed('Bed 10');
       view();
@@ -118,9 +118,38 @@ describe('staff app', () => {
 
       await userEvent.type(screen.getByLabelText('Bed or room'), '  Bed   2 ');
       await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
-      expect(await screen.findByRole('status')).toHaveTextContent('Bed 2 added.');
+
+      expect(await screen.findByRole('heading', { name: 'Link phone · Bed 2' })).toBeInTheDocument();
+      const invite = server.invites.at(-1)!;
+      expect(invite.patientId).toBe(server.patients.at(-1)!.id);
+      expect(screen.getByRole('img', { name: 'QR code that opens the patient app with this code' })).toBeInTheDocument();
+      expect(screen.getByText(`${invite.code.slice(0, 5)}-${invite.code.slice(5)}`)).toBeInTheDocument();
+      // jsdom runs on http://localhost, so the link points at the patient dev server on the same host.
+      expect(screen.getByRole('link', { name: `http://localhost:5173/join#${invite.code}` })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('link', { name: 'Done' }));
       expect(listedLabels()).toEqual(['Bed 2', 'Bed 10']);
-      expect(server.patients.map((p) => p.label)).toEqual(['Bed 10', 'Bed 2']);
+    });
+
+    it('from the list, creates a new code for a patient (codes are never shown twice)', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 4');
+      view();
+      await userEvent.click(await screen.findByRole('link', { name: 'Link phone for Bed 4' }));
+      expect(screen.getByText(/Codes are only shown once/)).toBeInTheDocument();
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
+      const invite = server.invites.at(-1)!;
+      expect(await screen.findByText(`${invite.code.slice(0, 5)}-${invite.code.slice(5)}`)).toBeInTheDocument();
+      expect(invite.patientId).toBe(server.patients[0]!.id);
+      await userEvent.click(screen.getByRole('button', { name: 'Create a new code' }));
+      expect(server.invites).toHaveLength(2);
+    });
+
+    it('says so when the patient no longer exists', async () => {
+      setup({ signedInAs: 'right-key', path: '/patients/missing/invite' }).view();
+      await userEvent.click(await screen.findByRole('button', { name: 'Create code' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('This patient is no longer on the list.');
     });
 
     it('keeps the form and explains when adding fails', async () => {

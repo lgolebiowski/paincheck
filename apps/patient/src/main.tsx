@@ -11,17 +11,22 @@ import '@paincheck/shared/styles/base.css';
 
 void registerServiceWorker();
 
-const store = createStore({ api, patientId });
-startSync(store);
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <StoreProvider store={store}>
-      <LangProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </LangProvider>
-    </StoreProvider>
-  </StrictMode>,
+const app = (linked: boolean) => (
+  <LangProvider>
+    <BrowserRouter>
+      <App linked={linked} />
+    </BrowserRouter>
+  </LangProvider>
 );
+
+let root;
+if (patientId) {
+  const store = createStore({ api, patientId });
+  startSync(store);
+  root = <StoreProvider store={store}>{app(true)}</StoreProvider>;
+} else {
+  // Not linked to a patient yet: only the join screen, and nothing is synced.
+  root = app(false);
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode>{root}</StrictMode>);

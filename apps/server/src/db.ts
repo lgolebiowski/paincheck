@@ -13,11 +13,13 @@ const emptyRecord = (): PatientRecord => ({ subscriptions: [], reminders: [], re
 
 /** In-memory object persisted atomically to a JSON file. Pass null path for memory-only (tests). */
 export function createDbStore(path: string | null): DbStore {
-  let db: Db = { patients: {} };
+  let db: Db = { patients: {}, invites: {} };
   if (path) {
     try {
       const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<Db>;
-      if (parsed.patients && typeof parsed.patients === 'object') db = { patients: parsed.patients };
+      if (parsed.patients && typeof parsed.patients === 'object') {
+        db = { patients: parsed.patients, invites: parsed.invites && typeof parsed.invites === 'object' ? parsed.invites : {} };
+      }
     } catch {
       // Missing, corrupt or pre-isolation file: start empty.
     }

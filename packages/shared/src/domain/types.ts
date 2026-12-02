@@ -31,3 +31,11 @@ export interface Patient {
   /** Epoch milliseconds. */
   createdAt: number;
 }
+
+/** A single-use code that links a patient's phone to a patient on the staff list. */
+export interface Invite {
+  code: string;
+  patientId: string;
+  /** Epoch milliseconds; the code stops working after this. */
+  expiresAt: number;
+}

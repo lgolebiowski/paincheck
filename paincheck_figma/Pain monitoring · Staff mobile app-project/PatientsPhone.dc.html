@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ward patients: phone</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0a0a0a}a:hover{color:#0a0a0a}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+</style>
+</helmet>
+<div lang="{{lang}}" style="position: relative; width: 390px; height: 844px; box-sizing: border-box; background: #fafafa; color: #0a0a0a; font-family: Geist, Inter, system-ui, sans-serif; overflow: hidden">
+<div style="height: 844px; overflow-y: auto">
+
+<header style="position: sticky; top: 0; z-index: 2; background: #ffffff; border-bottom: 1px solid #e5e5e5; padding: 12px 12px 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<div style="display: flex; flex-direction: column; min-width: 0">
+<h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 700">{{t.title}}</h1>
+<span style="font-size: 13px; color: #525252">{{t.ward}}</span>
+</div>
+<div role="group" aria-label="{{t.langLabel}}" style="flex: none; display: inline-flex; gap: 2px; padding: 3px; background: #f5f5f5; border: 1px solid #e5e5e5; border-radius: 10px">
+<button type="button" onClick="{{setEn}}" aria-pressed="{{enOn}}" style="width: 44px; height: 38px; border: 0; border-radius: 7px; background: {{enBg}}; color: {{enFg}}; box-shadow: {{enShadow}}; font-family: inherit; font-size: 14px; font-weight: 600">EN</button>
+<button type="button" onClick="{{setPl}}" aria-pressed="{{plOn}}" style="width: 44px; height: 38px; border: 0; border-radius: 7px; background: {{plBg}}; color: {{plFg}}; box-shadow: {{plShadow}}; font-family: inherit; font-size: 14px; font-weight: 600">PL</button>
+</div>
+</header>
+
+<div style="padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 14px">
+
+<sc-if value="{{hasAttn}}" hint-placeholder-val="{{true}}">
+<div role="status" style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">{{attnText}}</span><span style="font-size: 13px; color: #7f1d1d">{{t.sResp}}: {{respValue}}</span></span>
+</div>
+</sc-if>
+
+<div role="group" aria-label="{{t.filterLabel}}" style="display: flex; gap: 6px">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+<button type="button" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 40px; padding: 0 12px; border-radius: 9999px; border: 1px solid {{f.chipBorder}}; background: {{f.chipBg}}; color: {{f.chipFg}}; font-family: inherit; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap">{{f.label}} <span style="font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 9999px; background: {{f.countBg}}; color: {{f.countFg}}">{{f.count}}</span></button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<a href="HistoryStaff.dc.html" aria-label="{{r.aria}}" style="display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 12px; background: #ffffff; border: 1px solid {{r.cardBorder}}; text-decoration: none; color: #0a0a0a">
+<span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: {{r.latestBg}}; color: {{r.latestFg}}; font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">{{r.latest}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+<span style="font-size: 16px; font-weight: 600">{{r.name}}</span>
+<span style="font-size: 13px; color: #525252; white-space: nowrap">{{r.bedText}}</span>
+</span>
+<span style="font-size: 13px; font-weight: 600; color: {{r.stFg}}">{{r.stTitle}} · <span style="font-weight: 400">{{r.stSub}}</span></span>
+<span style="font-size: 13px; color: #525252">{{r.latestTime}} · {{r.medName}} {{r.medTime}}</span>
+</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#737373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m9 18 6-6-6-6"></path></svg>
+</a>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+<p style="margin: 0; padding: 24px 0; text-align: center; font-size: 15px; color: #525252">{{t.empty}}</p>
+</sc-if>
+</div>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    var self = this;
+    this._onStorage = function (e) {
+      if (e.key === 'painApp.lang' && (e.newValue === 'en' || e.newValue === 'pl')) self.setState({ lang: e.newValue });
+    };
+    try { window.addEventListener('storage', this._onStorage); } catch (e) {}
+  }
+  componentWillUnmount() {
+    try { window.removeEventListener('storage', this._onStorage); } catch (e) {}
+  }
+  getLang() {
+    var st = this.state || {};
+    if (st.lang) return st.lang;
+    try { var s = window.localStorage.getItem('painApp.lang'); if (s === 'en' || s === 'pl') return s; } catch (e) {}
+    return 'en';
+  }
+  setLang(l) {
+    try { window.localStorage.setItem('painApp.lang', l); } catch (e) {}
+    this.setState({ lang: l });
+  }
+  strings(lang) {
+    var S = {
+      en: {
+        langLabel: 'Language', product: 'Pain monitoring', ward: 'Ward 4B · Surgical', signedIn: 'Dr. [Name]',
+        title: 'Patients', subtitle: 'Live pain scores reported by patients on this ward. Select a patient to see their pain history.',
+        updated: 'Updated today at 12:00', sample: 'Sample data',
+        sOnWard: 'Patients on ward', sOnWardSub: 'All with a pain recorder', sAttn: 'Need attention now', sAttnSub: 'Pain above 3 with no medication recorded',
+        sResp: 'Average response today', sRespSub: 'From pain above 3 to medication', sOk: 'Latest scores at 3 or below', sOkSub: '{a} of {b} patients',
+        tableTitle: 'Ward patients', tableSub: 'Sorted by who needs attention first.',
+        filterLabel: 'Filter patients', fAll: 'All', fAttn: 'Needs attention', fAbove: 'Pain > 3',
+        searchLabel: 'Search patients', searchPh: 'Search name, MRN or bed',
+        hPatient: 'Patient', hBed: 'Bed', hReason: 'Reason for stay', hLatest: 'Latest pain', hTrend: 'Today', hMed: 'Last medication', hStatus: 'Status',
+        dayN: 'Day {n} after surgery', ago: '{m} min ago', at: 'at {t}', none: 'None today',
+        stAttn: 'Needs attention', stAttnSub: 'Waiting {m} min · no medication', stMed: 'Medicated', stMedSub: '{m} min after pain {p}', stOk: 'Comfortable', stOkSub: 'Pain 3 or below',
+        aria: '{name}, bed {bed}, latest pain {p}, {status}. Open pain history.', trendAria: 'Pain today: {list}',
+        empty: 'No patients match this filter.', footer: 'Opens the pain history for the selected patient. Every row opens the same sample history in this prototype.',
+        labels: ['No pain', 'Mild', 'Moderate', 'Severe', 'Worst possible'], age: '{n} y', pname: 'Patient {n}', attnBanner: '{n} patients need attention now', attnBanner1: '1 patient needs attention now', bedL: 'Bed {b}',
+        drugs: { P: 'Paracetamol 1 g', M: 'Morphine 2.5 mg', I: 'Ibuprofen 400 mg' },
+        reasons: { hip: 'Hip replacement', app: 'Appendectomy', knee: 'Knee arthroscopy', lap: 'Laparotomy', cs: 'Caesarean section', spine: 'Spinal fusion', chole: 'Cholecystectomy', hernia: 'Hernia repair' }
+      },
+      pl: {
+        langLabel: 'Język', product: 'Monitorowanie bólu', ward: 'Oddział 4B · Chirurgia', signedIn: 'Dr [Nazwisko]',
+        title: 'Pacjenci', subtitle: 'Bieżące oceny bólu zgłaszane przez pacjentów na oddziale. Wybierz pacjenta, aby zobaczyć historię bólu.',
+        updated: 'Aktualizacja: dziś, 12:00', sample: 'Dane przykładowe',
+        sOnWard: 'Pacjenci na oddziale', sOnWardSub: 'Wszyscy z rejestratorem bólu', sAttn: 'Wymaga uwagi teraz', sAttnSub: 'Ból powyżej 3 bez zapisanego leku',
+        sResp: 'Średni czas reakcji dziś', sRespSub: 'Od bólu powyżej 3 do podania leku', sOk: 'Ostatnie oceny ≤3', sOkSub: '{a} z {b} pacjentów',
+        tableTitle: 'Pacjenci oddziału', tableSub: 'Najpierw pacjenci wymagający uwagi.',
+        filterLabel: 'Filtruj pacjentów', fAll: 'Wszyscy', fAttn: 'Wymaga uwagi', fAbove: 'Ból > 3',
+        searchLabel: 'Szukaj pacjentów', searchPh: 'Szukaj: nazwisko, nr, łóżko',
+        hPatient: 'Pacjent', hBed: 'Łóżko', hReason: 'Powód pobytu', hLatest: 'Ostatni ból', hTrend: 'Dziś', hMed: 'Ostatni lek', hStatus: 'Status',
+        dayN: '{n}. doba po operacji', ago: '{m} min temu', at: 'o {t}', none: 'Brak dziś',
+        stAttn: 'Wymaga uwagi', stAttnSub: 'Czeka {m} min · bez leku', stMed: 'Podano lek', stMedSub: '{m} min po bólu {p}', stOk: 'Komfort', stOkSub: 'Ból 3 lub mniej',
+        aria: '{name}, łóżko {bed}, ostatni ból {p}, {status}. Otwórz historię bólu.', trendAria: 'Ból dziś: {list}',
+        empty: 'Brak pacjentów dla tego filtra.', footer: 'Otwiera historię bólu wybranego pacjenta. W tym prototypie każdy wiersz otwiera tę samą przykładową historię.',
+        labels: ['Brak bólu', 'Łagodny', 'Umiarkowany', 'Silny', 'Najgorszy możliwy'], age: '{n} l.', pname: 'Pacjent {n}', attnBanner: 'Pacjenci wymagający uwagi: {n}', attnBanner1: 'Pacjenci wymagający uwagi: 1', bedL: 'Łóżko {b}',
+        drugs: { P: 'Paracetamol 1 g', M: 'Morfina 2,5 mg', I: 'Ibuprofen 400 mg' },
+        reasons: { hip: 'Endoproteza stawu biodrowego', app: 'Appendektomia', knee: 'Artroskopia kolana', lap: 'Laparotomia', cs: 'Cesarskie cięcie', spine: 'Spondylodeza', chole: 'Cholecystektomia', hernia: 'Operacja przepukliny' }
+      }
+    };
+    return S[lang] || S.en;
+  }
+  colors(p) {
+    var c = [
+      ['#166534', '#ffffff'], ['#15803d', '#ffffff'], ['#22c55e', '#052e16'], ['#84cc16', '#1a2e05'],
+      ['#a3e635', '#1a2e05'], ['#facc15', '#422006'], ['#fbbf24', '#451a03'], ['#fb923c', '#431407'],
+      ['#f97316', '#431407'], ['#dc2626', '#ffffff'], ['#991b1b', '#ffffff']
+    ];
+    return c[Math.max(0, Math.min(10, p))];
+  }
+  patients() {
+    // Sample data. "Now" is 12:00 today.
+    return [
+      { name: 'Maria Nowak', mrn: '004 2817', age: 67, bed: '12', reason: 'hip', day: 4, readings: [['07:40', 3], ['08:30', 2], ['10:10', 3], ['11:30', 2]], meds: [['08:00', 'P']] },
+      { name: 'Jan Wiśniewski', mrn: '004 3390', age: 34, bed: '3', reason: 'app', day: 1, readings: [['07:50', 5], ['09:40', 3], ['11:42', 7]], meds: [['09:10', 'M']] },
+      { name: 'Ewa Lewandowska', mrn: '004 1175', age: 52, bed: '5', reason: 'knee', day: 2, readings: [['08:05', 4], ['10:30', 3], ['11:05', 3]], meds: [['08:20', 'P']] },
+      { name: 'Piotr Zieliński', mrn: '004 2290', age: 58, bed: '7', reason: 'lap', day: 2, readings: [['08:00', 4], ['09:30', 3], ['11:30', 5]], meds: [['08:15', 'P'], ['11:40', 'I']] },
+      { name: 'Katarzyna Wójcik', mrn: '004 3402', age: 31, bed: '8', reason: 'cs', day: 1, readings: [['07:30', 4], ['09:00', 3], ['11:50', 6]], meds: [['07:45', 'P']] },
+      { name: 'Tomasz Kamiński', mrn: '004 0968', age: 61, bed: '9', reason: 'spine', day: 3, readings: [['08:10', 5], ['10:20', 4], ['11:05', 2]], meds: [['08:25', 'P'], ['10:35', 'M']] },
+      { name: 'Agnieszka Szymańska', mrn: '004 3311', age: 45, bed: '10', reason: 'chole', day: 1, readings: [['08:40', 3], ['10:00', 2], ['11:15', 1]], meds: [['09:00', 'P']] },
+      { name: 'Michał Dąbrowski', mrn: '004 3127', age: 49, bed: '14', reason: 'hernia', day: 1, readings: [['08:20', 2], ['10:15', 3], ['11:20', 4]], meds: [['11:35', 'P']] }
+    ];
+  }
+  renderVals() {
+    var self = this;
+    var st = this.state || {};
+    var lang = this.getLang();
+    var t = this.strings(lang);
+    var filter = st.filter || 'all';
+    var query = st.query || '';
+    var NOW = 12 * 60;
+    var medColors = { P: '#1d4ed8', M: '#7e22ce', I: '#0f766e' };
+    function fill(s, o) { return s.replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : m; }); }
+    function mins(s) { var a = s.split(':'); return Number(a[0]) * 60 + Number(a[1]); }
+    function cat(p) { return p === 0 ? 0 : (p <= 3 ? 1 : (p <= 6 ? 2 : (p <= 9 ? 3 : 4))); }
+    function initials(n) { return n.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2); }
+
+    var all = this.patients().map(function (p) {
+      var rs = p.readings.map(function (r) { return { t: mins(r[0]), time: r[0], p: r[1] }; });
+      var ms = p.meds.map(function (m) { return { t: mins(m[0]), time: m[0], code: m[1] }; });
+      var last = rs[rs.length - 1];
+      var lastMed = ms[ms.length - 1];
+      var medAfter = ms.filter(function (m) { return m.t >= last.t; })[0];
+      var status = last.p <= 3 ? 'ok' : (medAfter ? 'med' : 'attn');
+      // responses today: for each reading above 3, first medication within 60 min
+      var resp = [];
+      rs.forEach(function (r) { if (r.p > 3) { var m = ms.filter(function (x) { return x.t >= r.t && x.t - r.t <= 60; })[0]; if (m) resp.push(m.t - r.t); } });
+      // sparkline over 07:00–12:00
+      var X0 = 4, XW = 102, T0 = 7 * 60, TW = 5 * 60;
+      var yOf = function (v) { return Math.round((28 - v * 2.4) * 10) / 10; };
+      var pts = rs.map(function (r) { return { x: Math.round((X0 + (r.t - T0) / TW * XW) * 10) / 10, y: yOf(r.p) }; });
+      var col = self.colors(last.p);
+      var stTitle, stSub, stBg, stFg, stBorder;
+      if (status === 'attn') { stTitle = t.stAttn; stSub = fill(t.stAttnSub, { m: NOW - last.t }); stBg = '#fef2f2'; stFg = '#b91c1c'; stBorder = '#fecaca'; }
+      else if (status === 'med') { stTitle = t.stMed; stSub = fill(t.stMedSub, { m: medAfter.t - last.t, p: last.p }); stBg = '#fffbeb'; stFg = '#92400e'; stBorder = '#fde68a'; }
+      else { stTitle = t.stOk; stSub = t.stOkSub; stBg = '#f0fdf4'; stFg = '#15803d'; stBorder = '#bbf7d0'; }
+      return {
+        status: status, resp: resp, lastP: last.p, waiting: NOW - last.t,
+        name: p.name, mrn: p.mrn, age: fill(t.age, { n: p.age }), bed: p.bed, initials: initials(p.name),
+        reason: t.reasons[p.reason], dayText: fill(t.dayN, { n: p.day }),
+        latest: last.p, latestBg: col[0], latestFg: col[1], latestLabel: t.labels[cat(last.p)],
+        latestTime: fill(t.ago, { m: NOW - last.t }),
+        spark: pts.map(function (q) { return q.x + ',' + q.y; }).join(' '),
+        lastX: pts[pts.length - 1].x, lastY: pts[pts.length - 1].y, bandY: yOf(3), bandH: Math.round((yOf(0) + 4 - yOf(3)) * 10) / 10,
+        trendAria: fill(t.trendAria, { list: rs.map(function (r) { return r.time + ' ' + r.p; }).join(', ') }),
+        medCode: lastMed ? lastMed.code : '–', medColor: lastMed ? medColors[lastMed.code] : '#a3a3a3',
+        medName: lastMed ? t.drugs[lastMed.code] : t.none, medTime: lastMed ? fill(t.at, { t: lastMed.time }) : '',
+        stTitle: stTitle, stSub: stSub, stBg: stBg, stFg: stFg, stBorder: stBorder,
+        rowBg: status === 'attn' ? '#fffafa' : '#ffffff',
+        aria: fill(t.aria, { name: p.name, bed: p.bed, p: last.p, status: stTitle })
+      };
+    });
+    var rank = { attn: 0, med: 1, ok: 2 };
+    all.sort(function (a, b) { return rank[a.status] - rank[b.status] || b.lastP - a.lastP || b.waiting - a.waiting; });
+    all.forEach(function (r, i) {
+      r.name = fill(t.pname, { n: i + 1 });
+      r.initials = 'P' + (i + 1);
+      r.bedText = fill(t.bedL, { b: r.bed });
+      r.cardBorder = r.status === 'attn' ? '#fecaca' : '#e5e5e5';
+      r.aria = fill(t.aria, { name: r.name, bed: r.bed, p: r.lastP, status: r.stTitle });
+    });
+
+    var nAttn = all.filter(function (r) { return r.status === 'attn'; }).length;
+    var nAbove = all.filter(function (r) { return r.lastP > 3; }).length;
+    var nOk = all.length - nAbove;
+    var allResp = [].concat.apply([], all.map(function (r) { return r.resp; }));
+    var avgResp = allResp.length ? Math.round(allResp.reduce(function (a, b) { return a + b; }, 0) / allResp.length) : null;
+
+    var q = query.trim().toLowerCase();
+    var rows = all.filter(function (r) {
+      if (filter === 'attn' && r.status !== 'attn') return false;
+      if (filter === 'above' && r.lastP <= 3) return false;
+      if (q && (r.name + ' ' + r.mrn + ' ' + r.bed).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+
+    var fdefs = [{ k: 'all', l: t.fAll, n: all.length }, { k: 'attn', l: t.fAttn, n: nAttn }, { k: 'above', l: t.fAbove, n: nAbove }];
+    var filters = fdefs.map(function (f) {
+      var on = f.k === filter;
+      return {
+        label: f.l, count: f.n, on: on,
+        chipBg: on ? '#171717' : '#ffffff', chipFg: on ? '#fafafa' : '#0a0a0a', chipBorder: on ? '#171717' : '#e5e5e5',
+        bg: on ? '#ffffff' : 'transparent', fg: on ? '#0a0a0a' : '#525252', shadow: on ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+        countBg: on ? '#404040' : (f.k === 'attn' && f.n ? '#fee2e2' : '#e5e5e5'), countFg: on ? '#fafafa' : (f.k === 'attn' && f.n ? '#b91c1c' : '#404040'),
+        pick: function () { self.setState({ filter: f.k }); }
+      };
+    });
+
+    var onS = { bg: '#ffffff', fg: '#0a0a0a', sh: '0 1px 2px rgba(0,0,0,0.12)' };
+    var offS = { bg: 'transparent', fg: '#525252', sh: 'none' };
+    var en = lang === 'en' ? onS : offS, pl = lang === 'pl' ? onS : offS;
+
+    return {
+      lang: lang, t: t,
+      enOn: lang === 'en', plOn: lang === 'pl',
+      enBg: en.bg, enFg: en.fg, enShadow: en.sh, plBg: pl.bg, plFg: pl.fg, plShadow: pl.sh,
+      setEn: function () { self.setLang('en'); },
+      setPl: function () { self.setLang('pl'); },
+      stats: [
+        { label: t.sOnWard, value: all.length, sub: t.sOnWardSub, color: '#0a0a0a' },
+        { label: t.sAttn, value: nAttn, sub: t.sAttnSub, color: nAttn ? '#b91c1c' : '#0a0a0a' },
+        { label: t.sResp, value: avgResp != null ? avgResp + ' min' : '—', sub: t.sRespSub, color: '#0a0a0a' },
+        { label: t.sOk, value: Math.round(nOk / all.length * 100) + '%', sub: fill(t.sOkSub, { a: nOk, b: all.length }), color: '#0a0a0a' }
+      ],
+      filters: filters, rows: rows, empty: rows.length === 0, query: query,
+      hasAttn: nAttn > 0, attnText: nAttn === 1 ? t.attnBanner1 : fill(t.attnBanner, { n: nAttn }),
+      respValue: avgResp != null ? avgResp + ' min' : '—',
+      onSearch: function (e) { self.setState({ query: e && e.target ? e.target.value : '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

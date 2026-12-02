@@ -23,8 +23,9 @@ export function AddPatient() {
     setBusy(true);
     setProblem(null);
     try {
-      const patient = await api.addPatient(clean);
-      navigate('/', { replace: true, state: { added: patient.label } });
+      const created = await api.addPatient(clean);
+      // Straight to the new patient's code, so staff can link the phone now. Back from there goes to the list.
+      navigate(`/patients/${created.patient.id}/invite`, { replace: true, state: created });
     } catch (err) {
       // 401: the session has signed out and this screen is gone.
       if (err instanceof ApiError && err.status === 401) return;

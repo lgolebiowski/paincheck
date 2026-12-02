@@ -10,7 +10,11 @@ export interface Strings extends CoreStrings {
   };
   patients: {
     title: string; add: string; empty: string; loading: string; failed: string; retry: string;
-    added: string; addedAt: string; signOut: string;
+    addedAt: string; signOut: string; link: string; linkAria: string;
+  };
+  invite: {
+    title: string; scan: string; orType: string; validUntil: string; linkLabel: string; qrLabel: string;
+    noCode: string; create: string; creating: string; again: string; failed: string; gone: string; done: string;
   };
   add: { title: string; back: string; label: string; hint: string; submit: string; busy: string; invalid: string; failed: string };
 }
@@ -26,7 +30,16 @@ const en: Strings = {
   },
   patients: {
     title: 'Patients', add: 'Add patient', empty: 'No patients yet.', loading: 'Loading patients…',
-    failed: 'Could not load patients.', retry: 'Try again', added: '{label} added.', addedAt: 'Added {when}', signOut: 'Sign out',
+    failed: 'Could not load patients.', retry: 'Try again', addedAt: 'Added {when}', signOut: 'Sign out',
+    link: 'Link phone', linkAria: 'Link phone for {label}',
+  },
+  invite: {
+    title: 'Link phone', scan: 'Ask the patient to scan this with their phone’s camera.',
+    orType: 'Or open the patient app and type this code:', validUntil: 'Works once, until {when}.',
+    linkLabel: 'Link', qrLabel: 'QR code that opens the patient app with this code',
+    noCode: 'Codes are only shown once. Create a new code to link this patient’s phone.',
+    create: 'Create code', creating: 'Creating…', again: 'Create a new code',
+    failed: 'Could not create a code. Try again.', gone: 'This patient is no longer on the list.', done: 'Done',
   },
   add: {
     title: 'Add patient', back: 'Back to patients', label: 'Bed or room',
@@ -47,7 +60,16 @@ const pl: Strings = {
   },
   patients: {
     title: 'Pacjenci', add: 'Dodaj pacjenta', empty: 'Brak pacjentów.', loading: 'Wczytywanie pacjentów…',
-    failed: 'Nie udało się wczytać pacjentów.', retry: 'Spróbuj ponownie', added: 'Dodano: {label}.', addedAt: 'Dodano {when}', signOut: 'Wyloguj',
+    failed: 'Nie udało się wczytać pacjentów.', retry: 'Spróbuj ponownie', addedAt: 'Dodano {when}', signOut: 'Wyloguj',
+    link: 'Połącz telefon', linkAria: 'Połącz telefon: {label}',
+  },
+  invite: {
+    title: 'Połącz telefon', scan: 'Poproś pacjenta o zeskanowanie kodu aparatem telefonu.',
+    orType: 'Albo otwórz aplikację pacjenta i wpisz ten kod:', validUntil: 'Działa raz, do {when}.',
+    linkLabel: 'Link', qrLabel: 'Kod QR otwierający aplikację pacjenta z tym kodem',
+    noCode: 'Kody są pokazywane tylko raz. Utwórz nowy kod, aby połączyć telefon pacjenta.',
+    create: 'Utwórz kod', creating: 'Tworzenie…', again: 'Utwórz nowy kod',
+    failed: 'Nie udało się utworzyć kodu. Spróbuj ponownie.', gone: 'Tego pacjenta nie ma już na liście.', done: 'Gotowe',
   },
   add: {
     title: 'Dodaj pacjenta', back: 'Wróć do listy pacjentów', label: 'Łóżko lub sala',

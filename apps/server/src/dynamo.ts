@@ -13,6 +13,7 @@ import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscr
  *   P#<patientId> / READ#<at, zero-padded>#<id>  pain reading (sorted by time, idempotent per id)
  *   P#<patientId> / DOSE#<at, zero-padded>#<id>  medication dose
  *   PATIENTS / P#<patientId>                  the staff list of patients (one query lists them all; staff routes only)
+ *   INVITE#<code> / INVITE                    unused invite code (`expiresAtMs` is checked; TTL `expiresAt` cleans up)
  *   CONFIG / vapid                            VAPID key pair (shared by the whole deployment)
  */
 const CONFIG = 'CONFIG';
@@ -76,6 +77,35 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
     },
     async listPatients() {
       return (await queryPrefix(PATIENTS, 'P#')).map((i): Patient => ({ id: i.id as string, label: i.label as string, createdAt: i.createdAt as number }));
+    },
+    async getPatient(id) {
+      const res = await db.send(new GetCommand({ TableName: table, Key: { pk: PATIENTS, sk: `P#${id}` }, ConsistentRead: true }));
+      return res.Item ? { id: res.Item.id as string, label: res.Item.label as string, createdAt: res.Item.createdAt as number } : null;
+    },
+    async putInvite(invite) {
+      await db.send(new PutCommand({
+        TableName: table,
+        Item: {
+          pk: `INVITE#${invite.code}`, sk: 'INVITE', patientId: invite.patientId,
+          expiresAtMs: invite.expiresAt, expiresAt: Math.floor(invite.expiresAt / 1000) + TTL_GRACE_S,
+        },
+        ConditionExpression: 'attribute_not_exists(pk)',
+      }));
+    },
+    async claimInvite(code, now) {
+      // Delete-if-unexpired in one step: of two phones using the same code, only one gets the patient id.
+      // TTL deletion can lag by days, so expiry is checked here rather than left to TTL.
+      try {
+        const res = await db.send(new DeleteCommand({
+          TableName: table, Key: { pk: `INVITE#${code}`, sk: 'INVITE' },
+          ConditionExpression: 'attribute_exists(pk) AND expiresAtMs > :now', ExpressionAttributeValues: { ':now': now },
+          ReturnValues: 'ALL_OLD',
+        }));
+        return (res.Attributes?.patientId as string | undefined) ?? null;
+      } catch (e) {
+        if (e instanceof ConditionalCheckFailedException) return null;
+        throw e;
+      }
     },
     async listSubscriptions(p) {
       return (await queryPrefix(pkOf(p), 'SUB#')).map((i) => ({

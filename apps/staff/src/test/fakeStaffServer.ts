@@ -1,11 +1,13 @@
 import { ApiError } from '@paincheck/shared/api/http';
+import { INVITE_ALPHABET, INVITE_CODE_LENGTH } from '@paincheck/shared/domain/invite';
 import { parsePatientLabel } from '@paincheck/shared/domain/patient';
-import type { Patient } from '@paincheck/shared/domain/types';
+import type { Invite, Patient } from '@paincheck/shared/domain/types';
 import type { StaffApi } from '../api/client';
 
 /** In-memory stand-in for the staff API: checks the key like the server does, with switches for offline and "staff access off". */
 export function createFakeStaffServer(key = 'right-key') {
   const patients: Patient[] = [];
+  const invites: Invite[] = [];
   const state = { key, offline: false, disabled: false };
   let clock = Date.UTC(2026, 11, 2, 9, 0);
   let n = 0;
@@ -16,9 +18,18 @@ export function createFakeStaffServer(key = 'right-key') {
     if (given !== state.key) throw new ApiError(401, 'missing or invalid staff key');
   };
 
+  const newInvite = (patientId: string): Invite => {
+    // Distinct, well-formed codes: successive slices of the real alphabet.
+    const start = invites.length % (INVITE_ALPHABET.length - INVITE_CODE_LENGTH);
+    const invite = { code: INVITE_ALPHABET.slice(start, start + INVITE_CODE_LENGTH), patientId, expiresAt: clock + 24 * 3_600_000 };
+    invites.push(invite);
+    return invite;
+  };
+
   return {
     state,
     patients,
+    invites,
     seed(...labels: string[]) {
       for (const label of labels) patients.push({ id: `seed-${++n}`, label, createdAt: (clock += 60_000) });
     },
@@ -34,7 +45,13 @@ export function createFakeStaffServer(key = 'right-key') {
           if (!clean) throw new ApiError(400, 'invalid label');
           const p: Patient = { id: `p-${++n}`, label: clean, createdAt: (clock += 60_000) };
           patients.push(p);
-          return p;
+          return { patient: p, invite: newInvite(p.id) };
+        },
+        async invitePatient(id) {
+          check(given);
+          const p = patients.find((x) => x.id === id);
+          if (!p) throw new ApiError(404, 'no such patient');
+          return { patient: p, invite: newInvite(p.id) };
         },
       };
     },

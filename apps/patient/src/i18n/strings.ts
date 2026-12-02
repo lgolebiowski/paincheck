@@ -4,6 +4,7 @@ import { CORE_STRINGS, type CoreStrings } from '@paincheck/shared/i18n/core';
 /** The patient app's strings: the shared core (locale, pain scale, drugs) plus this app's screens. */
 export interface Strings extends CoreStrings {
   common: { viewHistory: string; back: string };
+  join: { title: string; intro: string; code: string; submit: string; busy: string; invalid: string; rejected: string; offline: string };
   pick: { title: string; sub: string; painLevel: string };
   confirm: { title: string; youChose: string; yes: string; no: string };
   saved: { thanks: string; recorded: string; recordedAt: string; done: string };
@@ -30,6 +31,13 @@ export interface Strings extends CoreStrings {
 const en: Strings = {
   ...CORE_STRINGS.en,
   common: { viewHistory: 'View history', back: 'Back to pain check' },
+  join: {
+    title: 'Connect your phone', intro: 'Scan the QR code from your nurse, or type the code they gave you.',
+    code: 'Code', submit: 'Connect', busy: 'Connecting…',
+    invalid: 'Enter the 10-character code, for example ABCDE-FGHJK.',
+    rejected: 'That code did not work. It may have been used or expired. Ask your nurse for a new one.',
+    offline: 'Could not connect. Check your internet connection and try again.',
+  },
   pick: {
     title: 'How much pain are you in right now?',
     sub: 'Tap one number. 0 is no pain, 10 is the worst pain possible.',
@@ -71,6 +79,13 @@ const en: Strings = {
 const pl: Strings = {
   ...CORE_STRINGS.pl,
   common: { viewHistory: 'Zobacz historię', back: 'Wróć do oceny bólu' },
+  join: {
+    title: 'Połącz telefon', intro: 'Zeskanuj kod QR od pielęgniarki lub wpisz otrzymany kod.',
+    code: 'Kod', submit: 'Połącz', busy: 'Łączenie…',
+    invalid: 'Wpisz 10-znakowy kod, na przykład ABCDE-FGHJK.',
+    rejected: 'Ten kod nie działa. Mógł zostać już użyty lub wygasnąć. Poproś pielęgniarkę o nowy.',
+    offline: 'Brak połączenia. Sprawdź internet i spróbuj ponownie.',
+  },
   pick: {
     title: 'Jak bardzo Cię teraz boli?',
     sub: 'Dotknij jednej liczby. 0 to brak bólu, 10 to najgorszy możliwy ból.',
