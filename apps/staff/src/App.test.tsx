@@ -77,15 +77,18 @@ describe('staff app', () => {
   describe('patient list', () => {
     it('shows an empty list', async () => {
       setup({ signedInAs: 'right-key' }).view();
-      expect(await screen.findByText('No patients yet.')).toBeInTheDocument();
+      expect(await screen.findByText('No patients yet. Patients are added in the management app.')).toBeInTheDocument();
     });
 
-    it('lists patients by label, with bed numbers in number order', async () => {
+    it('lists patients by displayId, numbers in number order, with their description; no way to add or delete', async () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
-      server.seed('Bed 10', 'Room 1', 'Bed 2');
+      server.seed('Bed 10', 'Room 1', ['Bed 2', 'Hip replacement']);
       view();
       await screen.findByRole('list', { name: 'Patients' });
       expect(listedLabels()).toEqual(['Bed 2', 'Bed 10', 'Room 1']);
+      expect(screen.getByText('Hip replacement')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /add patient/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /add|delete/i })).not.toBeInTheDocument();
     });
 
     it('offers a retry when the list cannot be loaded', async () => {
@@ -105,33 +108,7 @@ describe('staff app', () => {
     });
   });
 
-  describe('adding a patient', () => {
-    it('validates the label, adds the patient and shows their invite code straight away', async () => {
-      const { server, view } = setup({ signedInAs: 'right-key' });
-      server.seed('Bed 10');
-      view();
-      await userEvent.click(await screen.findByRole('link', { name: 'Add patient' }));
-      expect(screen.getByRole('heading', { name: 'Add patient' })).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
-      expect(screen.getByRole('alert')).toHaveTextContent('Enter a bed or room label of up to 40 characters.');
-      expect(server.patients).toHaveLength(1);
-
-      await userEvent.type(screen.getByLabelText('Bed or room'), '  Bed   2 ');
-      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
-
-      expect(await screen.findByRole('heading', { name: 'Link phone · Bed 2' })).toBeInTheDocument();
-      const invite = server.invites.at(-1)!;
-      expect(invite.patientId).toBe(server.patients.at(-1)!.id);
-      expect(screen.getByRole('img', { name: 'QR code that opens the patient app with this code' })).toBeInTheDocument();
-      expect(screen.getByText(`${invite.code.slice(0, 5)}-${invite.code.slice(5)}`)).toBeInTheDocument();
-      // jsdom runs on http://localhost, so the link points at the patient dev server on the same host.
-      expect(screen.getByRole('link', { name: `http://localhost:5173/join#${invite.code}` })).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('link', { name: 'Done' }));
-      expect(listedLabels()).toEqual(['Bed 2', 'Bed 10']);
-    });
-
+  describe('linking a phone', () => {
     it('from the list, creates a new code for a patient (codes are never shown twice)', async () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
       server.seed('Bed 4');
@@ -153,24 +130,15 @@ describe('staff app', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('This patient is no longer on the list.');
     });
 
-    it('keeps the form and explains when adding fails', async () => {
-      const { server, view } = setup({ signedInAs: 'right-key', path: '/patients/new' });
+    it('goes back to the sign-in screen if the key is refused while creating a code', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      server.seed('Bed 3');
       view();
-      await userEvent.type(await screen.findByLabelText('Bed or room'), 'Bed 3');
-      server.state.offline = true;
-      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Could not add the patient. Try again.');
-      expect(screen.getByLabelText('Bed or room')).toHaveValue('Bed 3');
-    });
-
-    it('goes back to the sign-in screen if the key is refused while adding', async () => {
-      const { server, view } = setup({ signedInAs: 'right-key', path: '/patients/new' });
-      view();
-      await userEvent.type(await screen.findByLabelText('Bed or room'), 'Bed 3');
+      await userEvent.click(await screen.findByRole('link', { name: 'Link phone for Bed 3' }));
       server.state.key = 'changed-key';
-      await userEvent.click(screen.getByRole('button', { name: 'Add patient' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
       expect(await screen.findByRole('heading', { name: 'Staff sign-in' })).toBeInTheDocument();
-      expect(server.patients).toHaveLength(0);
+      expect(server.invites).toHaveLength(0);
     });
   });
 
@@ -178,7 +146,7 @@ describe('staff app', () => {
     setup({ signedInAs: 'right-key' }).view();
     await userEvent.click(await screen.findByRole('button', { name: 'PL' }));
     expect(screen.getByRole('heading', { name: 'Pacjenci' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Dodaj pacjenta' })).toBeInTheDocument();
+    expect(screen.getByText('Ocena bólu · Personel')).toBeInTheDocument();
   });
 
   describe('linked phones and patient history', () => {

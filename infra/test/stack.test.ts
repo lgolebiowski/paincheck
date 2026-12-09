@@ -62,6 +62,45 @@ describe('PaincheckStack', () => {
     });
   });
 
+  it('serves three sites (patient, staff, management), each forwarding /api/* to the Lambda with the origin secret', () => {
+    const cdns = Object.values(t.findResources('AWS::CloudFront::Distribution'));
+    expect(cdns).toHaveLength(3);
+    for (const d of cdns) {
+      const cfg = d.Properties.DistributionConfig;
+      expect(cfg.CacheBehaviors.map((b: { PathPattern: string }) => b.PathPattern)).toContain('/api/*');
+      expect(JSON.stringify(cfg.Origins)).toContain('x-origin-verify');
+    }
+    expect(Object.keys(t.findResources('AWS::S3::Bucket')).filter((k) => /^(Staff|Admin)?Site[A-F0-9]{8}$/.test(k))).toHaveLength(3);
+  });
+
+  it('keeps the patient site’s original resource ids, so its live URL is not replaced', () => {
+    const ids = Object.keys(t.findResources('AWS::CloudFront::Distribution'));
+    expect(ids.some((k) => /^Cdn[A-F0-9]{8}$/.test(k))).toBe(true);
+    expect(ids.some((k) => /^StaffCdn/.test(k)) && ids.some((k) => /^AdminCdn/.test(k))).toBe(true);
+  });
+
+  it('generates the staff and admin keys in Secrets Manager and lets only the Lambda read them', () => {
+    const secrets = t.findResources('AWS::SecretsManager::Secret');
+    expect(Object.keys(secrets)).toHaveLength(2);
+    t.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: 'paincheck-api',
+      Environment: { Variables: Match.objectLike({ STAFF_KEY_SECRET_ARN: Match.anyValue(), ADMIN_KEY_SECRET_ARN: Match.anyValue() }) },
+    });
+    const statements = Object.values(t.findResources('AWS::IAM::Policy'))
+      .flatMap((p) => p.Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[])
+      .filter((st) => [st.Action].flat().includes('secretsmanager:GetSecretValue'));
+    const readable = JSON.stringify(statements.map((st) => st.Resource));
+    for (const id of Object.keys(secrets)) expect(readable).toContain(id);
+  });
+
+  it('gives the staff site a config.json with the patient site address (for QR codes)', () => {
+    const deployments = Object.entries(t.findResources('Custom::CDKBucketDeployment'));
+    expect(deployments).toHaveLength(3);
+    const staff = deployments.find(([id]) => id.startsWith('StaffDeploySite'))!;
+    expect(staff[1].Properties.SourceMarkers).toBeDefined();
+    expect(JSON.stringify(staff[1].Properties.SourceMarkers)).toContain('Cdn');
+  });
+
   it('rejects a delay the Lambda cannot sleep through', () => {
     expect(() => make(600)).toThrow(/exceeds 45s/);
   });

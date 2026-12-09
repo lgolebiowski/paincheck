@@ -34,7 +34,6 @@ function signOutOnUnauthorized(api: StaffApi, signOut: () => void): StaffApi {
     });
   return {
     listPatients: () => guard(api.listPatients()),
-    addPatient: (label) => guard(api.addPatient(label)),
     invitePatient: (id) => guard(api.invitePatient(id)),
     getHistory: (id) => guard(api.getHistory(id)),
   };

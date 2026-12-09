@@ -29,10 +29,11 @@ function loadVapid(): { publicKey: string; privateKey: string } {
   return keys;
 }
 
-/** The shared staff key: STAFF_KEY, else one generated once into the data dir. */
-function loadStaffKey(): { key: string; source: string } {
-  if (process.env.STAFF_KEY) return { key: process.env.STAFF_KEY, source: 'STAFF_KEY' };
-  const file = join(DATA_DIR, 'staff-key.txt');
+/** A shared key from the environment variable, else one generated once into the data dir. */
+function loadKey(envName: 'STAFF_KEY' | 'ADMIN_KEY', fileName: string): { key: string; source: string } {
+  const fromEnv = process.env[envName];
+  if (fromEnv) return { key: fromEnv, source: envName };
+  const file = join(DATA_DIR, fileName);
   if (existsSync(file)) return { key: readFileSync(file, 'utf8').trim(), source: file };
   const key = randomBytes(18).toString('base64url');
   mkdirSync(DATA_DIR, { recursive: true });
@@ -41,7 +42,8 @@ function loadStaffKey(): { key: string; source: string } {
 }
 
 const vapid = loadVapid();
-const staff = loadStaffKey();
+const staff = loadKey('STAFF_KEY', 'staff-key.txt');
+const admin = loadKey('ADMIN_KEY', 'admin-key.txt');
 const send = createSender(webpush, { subject: process.env.VAPID_SUBJECT ?? 'https://localhost', ...vapid });
 
 const repo = createFileRepo(createDbStore(join(DATA_DIR, 'db.json')));
@@ -60,9 +62,11 @@ const app = createApp({
   records: new RecordsService(repo, reminders),
   patients: new PatientsService(repo),
   getStaffKey: async () => staff.key,
+  getAdminKey: async () => admin.key,
 }, vapid.publicKey);
-// Local development only: so the developer can sign in to the staff app.
+// Local development only: so the developer can sign in to the staff and management apps.
 console.log(`Staff key: ${staff.key}  (from ${staff.source})`);
+console.log(`Admin key: ${admin.key}  (from ${admin.source})`);
 
 // The patient app's production build (`npm start` builds it first).
 const dist = resolve(here, '../../patient/dist');

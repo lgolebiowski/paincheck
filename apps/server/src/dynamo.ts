@@ -1,12 +1,14 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { ConditionalCheckFailedException, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import {
-  BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient,
+  BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 import type { Repo } from './repo';
+import { displayIdKey } from '@paincheck/shared/domain/patient';
 import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
 
 const toPatient = (i: Record<string, unknown>): Patient => ({
-  id: i.id as string, label: i.label as string, createdAt: i.createdAt as number,
+  id: i.id as string, displayId: i.displayId as string, createdAt: i.createdAt as number,
+  ...(typeof i.description === 'string' ? { description: i.description } : {}),
   ...(typeof i.linkedAt === 'number' ? { linkedAt: i.linkedAt } : {}),
 });
 
@@ -17,7 +19,8 @@ const toPatient = (i: Record<string, unknown>): Patient => ({
  *   P#<patientId> / REM#<id>                  pending reminder (TTL attribute `expiresAt` cleans up leftovers)
  *   P#<patientId> / READ#<at, zero-padded>#<id>  pain reading (sorted by time, idempotent per id)
  *   P#<patientId> / DOSE#<at, zero-padded>#<id>  medication dose
- *   PATIENTS / P#<patientId>                  the staff list of patients (one query lists them all; staff routes only)
+ *   PATIENTS / P#<patientId>                  the list of patients (one query lists them all; staff/admin routes only)
+ *   DISPLAYID#<key> / DISPLAYID               claims a displayId, so two patients can't share one (written with the patient in one transaction)
  *   INVITE#<code> / INVITE                    unused invite code (`expiresAtMs` is checked; TTL `expiresAt` cleans up)
  *   CONFIG / vapid                            VAPID key pair (shared by the whole deployment)
  */
@@ -34,13 +37,16 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
   getVapid(): Promise<VapidKeys | null>;
   putVapidIfAbsent(keys: VapidKeys): Promise<boolean>;
 } {
+  /** Items in a partition whose sort key starts with `skPrefix`; an empty prefix means every item in the partition. */
   async function queryPrefix(pk: string, skPrefix: string): Promise<Record<string, unknown>[]> {
     const items: Record<string, unknown>[] = [];
     let key: Record<string, unknown> | undefined;
     do {
       const res = await db.send(new QueryCommand({
-        TableName: table, KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)',
-        ExpressionAttributeValues: { ':pk': pk, ':p': skPrefix }, ConsistentRead: true, ExclusiveStartKey: key,
+        TableName: table, ConsistentRead: true, ExclusiveStartKey: key,
+        ...(skPrefix
+          ? { KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)', ExpressionAttributeValues: { ':pk': pk, ':p': skPrefix } }
+          : { KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': pk } }),
       }));
       items.push(...(res.Items ?? []));
       key = res.LastEvaluatedKey;
@@ -74,11 +80,33 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
 
   return {
     async putPatient(p) {
-      // Ids are random UUIDs; the condition guarantees an existing patient is never overwritten.
-      await db.send(new PutCommand({
-        TableName: table, Item: { pk: PATIENTS, sk: `P#${p.id}`, id: p.id, label: p.label, createdAt: p.createdAt },
-        ConditionExpression: 'attribute_not_exists(pk)',
-      }));
+      // The patient and the claim on its displayId are written together or not at all, so two patients can't share a displayId.
+      try {
+        await db.send(new TransactWriteCommand({
+          TransactItems: [
+            { Put: { TableName: table, Item: { pk: `DISPLAYID#${displayIdKey(p.displayId)}`, sk: 'DISPLAYID', patientId: p.id }, ConditionExpression: 'attribute_not_exists(pk)' } },
+            { Put: {
+              TableName: table, ConditionExpression: 'attribute_not_exists(pk)',
+              Item: { pk: PATIENTS, sk: `P#${p.id}`, id: p.id, displayId: p.displayId, createdAt: p.createdAt, ...(p.description ? { description: p.description } : {}) },
+            } },
+          ],
+        }));
+        return true;
+      } catch (e) {
+        if (e instanceof TransactionCanceledException && e.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed') return false;
+        throw e;
+      }
+    },
+    async deletePatient(id) {
+      const res = await db.send(new GetCommand({ TableName: table, Key: { pk: PATIENTS, sk: `P#${id}` }, ConsistentRead: true }));
+      if (!res.Item) return false;
+      // Patient record first, so their phone is refused straight away; the displayId claim last, so it can't be reused
+      // before the data is gone. Unused invite codes expire on their own and can no longer link a phone (see PatientsService.join).
+      await db.send(new DeleteCommand({ TableName: table, Key: { pk: PATIENTS, sk: `P#${id}` } }));
+      const items = await queryPrefix(pkOf(id), '');
+      await batchDelete(pkOf(id), items.map((i) => i.sk as string));
+      await db.send(new DeleteCommand({ TableName: table, Key: { pk: `DISPLAYID#${displayIdKey(res.Item.displayId as string)}`, sk: 'DISPLAYID' } }));
+      return true;
     },
     async listPatients() {
       return (await queryPrefix(PATIENTS, 'P#')).map(toPatient);

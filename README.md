@@ -8,7 +8,8 @@ An npm workspaces monorepo; [Turborepo](https://turborepo.com) runs tasks across
 | Package | Path | What it is |
 |---|---|---|
 | `@paincheck/patient` | `apps/patient` | The patient PWA (Vite + React): join with a staff code, record pain, push reminders. Patients can't see their history or record doses. |
-| `@paincheck/staff` | `apps/staff` | The medical staff app (Vite + React, no service worker): sign in with the staff key, see the patient list, add a patient, link their phone, open their pain history. |
+| `@paincheck/staff` | `apps/staff` | The medical staff app (Vite + React, no service worker): sign in with the staff key, see the patient list, link a patient's phone, open their pain history. |
+| `@paincheck/admin` | `apps/admin` | The central management app (Vite + React): sign in with the admin key, list, add and delete patients. |
 | `@paincheck/server` | `apps/server` | The API: framework-free router with Express (local) and Lambda (AWS) adapters. |
 | `@paincheck/shared` | `packages/shared` | Code both apps use: domain types and pure logic (`domain/*`: pain scale, history computation, sample data), the language state and core strings (`i18n/LangContext`, `i18n/core`), `components/LangToggle`, `ApiError` (`api/http`) and the base CSS (`styles/base.css`). Imported as TypeScript source; no build step. Each app extends `CoreStrings` with its own strings and wraps the shared `LangProvider` in its own `i18n/LangContext.tsx`. |
 | `@paincheck/infra` | `infra` | AWS CDK stack. See `infra/README.md`. |
@@ -16,9 +17,10 @@ An npm workspaces monorepo; [Turborepo](https://turborepo.com) runs tasks across
 Run everything from the repo root:
 
     npm install
-    npm run dev        # patient app on :5173 + staff app on :5174 (both proxy /api) + reminder server on :8787
+    npm run dev        # patient app :5173, staff app :5174, management app :5175 (all proxy /api) + reminder server :8787
     npm run dev:web    # or just one of them (patient app)
     npm run dev:staff
+    npm run dev:admin
     npm run dev:api
     npm start          # production: builds the patient app, then serves app + API on :8787
     npm test | npm run typecheck | npm run lint | npm run build    # all packages, via turbo
@@ -37,18 +39,24 @@ Recording a pain reading cancels that patient's pending reminders. The notificat
 Requirements and caveats:
 - Push needs **HTTPS** (localhost is exempt). To try it on a phone, serve over HTTPS (e.g. a tunnel or deployment).
 - **iPhone (iOS 16.4+)**: the app must be added to the Home Screen first, then opened from there. Set `VAPID_SUBJECT` to a real `mailto:` or `https:` contact (not localhost) or Apple rejects the push.
-- Server state (per-patient records, the staff list of patients, subscriptions, pending reminders, VAPID keys, the staff key) lives in `apps/server/data/` (git-ignored). Override with `DATA_DIR`, `PORT`, `REMINDER_DELAY_MS`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `STAFF_KEY`.
+- Server state (per-patient records, the staff list of patients, subscriptions, pending reminders, VAPID keys, the staff and admin keys) lives in `apps/server/data/` (git-ignored). Override with `DATA_DIR`, `PORT`, `REMINDER_DELAY_MS`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `STAFF_KEY`, `ADMIN_KEY`.
 - No real patient authentication yet: the patient ID is the only credential. Not safe to expose publicly as-is.
+
+## Management app
+http://localhost:5175 is the central place where patients are added and deleted. It asks once per device for the **admin key**, a second shared secret, separate from the staff key (locally `ADMIN_KEY`, or else generated into `apps/server/data/admin-key.txt`; the server prints it when it starts). It is one page: the list of patients with an **Add patient** button.
+- A patient has a server-made `id` (never shown), a **display ID** (shown to staff, e.g. a bed or room; 1–40 characters; unique, ignoring case and spacing; not the patient's name) and an optional **description** (up to 200 characters). Rules: `parseDisplayId`, `parseDescription`, `displayIdKey` in `packages/shared/src/domain/patient.ts`. The server enforces uniqueness atomically (in DynamoDB with a `DISPLAYID#<key>` item written in the same transaction as the patient) and answers 409 for a display ID in use.
+- **Delete** asks for confirmation, then removes the patient and all their data (readings, doses, pending reminders, push subscriptions, unused invite codes). Their phone gets 401 and returns to the join screen; a code issued before the deletion can no longer link a phone. The display ID can then be used again.
+- Patients saved locally before display IDs existed keep their old bed/room label as their display ID.
 
 ## Staff app
 Open http://localhost:5173 for the patient app and http://localhost:5174 for the staff app. The staff app asks once per device for the **staff key**, one secret shared by all staff. Locally it is `STAFF_KEY`, or else generated into `apps/server/data/staff-key.txt`; the server prints it when it starts. The key is checked with the server before it is saved (localStorage `painStaff.key`), and a 401 later signs the device out.
-Staff add a patient with a bed or room label (not a name; 1–40 characters, checked by `parsePatientLabel` in `packages/shared`), and the server picks the patient's id.
+Staff can't add or delete patients; that is done in the management app (above).
 
 ### Patient list and history
 Each patient on the list shows whether a phone is linked; tapping a patient opens their pain history (`/patients/:id`: stats, spike, chart, effect by medication, timeline; computed by `packages/shared/src/domain/history.ts`). **Link phone** (on the list and the history screen) appears only until the patient's phone has joined (the server records `linkedAt` on the patient); after that staff can't link another phone.
 
 ### Linking a patient's phone
-Adding a patient creates a **single-use invite code** (10 characters without look-alikes such as 0/O or 1/I, shown as `ABCDE-FGHJK`), valid for 24 hours. The staff app shows it as a QR code, a link (`<patient app>/join#CODE`) and the typed code; **Link phone** (list or history screen, only while no phone is linked) creates a new one (codes are never shown again, and older codes keep working until used or expired). The code is in the URL fragment, so it never reaches a server or its logs.
+**Link phone** creates a **single-use invite code** (10 characters without look-alikes such as 0/O or 1/I, shown as `ABCDE-FGHJK`), valid for 24 hours. The staff app shows it as a QR code, a link (`<patient app>/join#CODE`) and the typed code; **Link phone** (list or history screen, only while no phone is linked) creates a new one (codes are never shown again, and older codes keep working until used or expired). The code is in the URL fragment, so it never reaches a server or its logs.
 The patient scans the QR code (or opens the patient app and types the code, which is also the way on iPhone, where a Home Screen app does not share Safari's storage) and taps **Connect**. `POST /api/join` uses the code up and returns the patient id, which the phone keeps (`painApp.patientId`). Phones no longer create their own ids: patient endpoints answer 401 to any id staff did not add, and on 401 the app forgets the id and shows the join screen (unsent readings are kept, not dropped).
 The staff app puts the patient app's address in links and QR codes: `VITE_PATIENT_APP_URL` at build time, else the same host on port 5173. To try it with a real phone on the same Wi-Fi, run the two web apps on your network address and open the staff app by that address (e.g. http://192.168.1.20:5174), so its QR codes point at an address the phone can reach:
 
@@ -64,4 +72,4 @@ The staff app puts the patient app's address in links and QR codes: `VITE_PATIEN
 - Language (EN/PL) is shared via `painApp.lang`.
 
 ## Server layout
-`apps/server/src/router.ts` is the framework-free API. Staff routes (`/api/staff/*`: `GET` and `POST /api/staff/patients`, `POST /api/staff/patients/:id/invite`, `GET /api/staff/patients/:id/history`) require the `x-staff-key` header and answer 503 when no staff key is configured. `POST /api/join` (invite code → patient id) and `GET /api/push/key` are public. Every other endpoint requires the `x-patient-id` of a patient staff added (`POST /api/readings`, `/api/push/*`, `POST /api/reminders/snooze`; a patient can't read history or record doses). `app.ts` (Express, local) and `lambda.ts` (AWS) are thin adapters over it. Storage is the per-patient `Repo` interface (`repo.ts` JSON file locally, `dynamo.ts` on AWS). `ReminderService.fire()` waits until a reminder is due, atomically claims it, then sends, so cancel and snooze work and duplicate invocations can't double-send. Deployment: see `infra/README.md`.
+`apps/server/src/router.ts` is the framework-free API. Management routes (`/api/admin/*`: `GET` and `POST /api/admin/patients`, `DELETE /api/admin/patients/:id`) require the `x-admin-key` header; staff routes (`/api/staff/*`: `GET /api/staff/patients`, `POST /api/staff/patients/:id/invite`, `GET /api/staff/patients/:id/history`) require `x-staff-key`. Each answers 503 when its key is not configured. `POST /api/join` (invite code → patient id) and `GET /api/push/key` are public. Every other endpoint requires the `x-patient-id` of a patient staff added (`POST /api/readings`, `/api/push/*`, `POST /api/reminders/snooze`; a patient can't read history or record doses). `app.ts` (Express, local) and `lambda.ts` (AWS) are thin adapters over it. Storage is the per-patient `Repo` interface (`repo.ts` JSON file locally, `dynamo.ts` on AWS). `ReminderService.fire()` waits until a reminder is due, atomically claims it, then sends, so cancel and snooze work and duplicate invocations can't double-send. Deployment: see `infra/README.md`.

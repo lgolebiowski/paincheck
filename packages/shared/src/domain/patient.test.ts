@@ -1,25 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LABEL_LENGTH, parsePatientLabel } from './patient';
+import { displayIdKey, MAX_DESCRIPTION_LENGTH, MAX_DISPLAY_ID_LENGTH, parseDescription, parseDisplayId } from './patient';
 
-describe('parsePatientLabel', () => {
-  it('accepts a bed or room label and tidies whitespace', () => {
-    expect(parsePatientLabel('Bed 12')).toBe('Bed 12');
-    expect(parsePatientLabel('  4B   bed\t12 \n')).toBe('4B bed 12');
-    expect(parsePatientLabel('Łóżko 3')).toBe('Łóżko 3');
+describe('parseDisplayId', () => {
+  it('accepts an id and tidies whitespace', () => {
+    expect(parseDisplayId('Bed 12')).toBe('Bed 12');
+    expect(parseDisplayId('  4B   bed\t12 \n')).toBe('4B bed 12');
+    expect(parseDisplayId('Łóżko 3')).toBe('Łóżko 3');
   });
 
   it('rejects empty, too long and non-string values', () => {
-    expect(parsePatientLabel('')).toBeNull();
-    expect(parsePatientLabel('   ')).toBeNull();
-    expect(parsePatientLabel('x'.repeat(MAX_LABEL_LENGTH))).toHaveLength(MAX_LABEL_LENGTH);
-    expect(parsePatientLabel('x'.repeat(MAX_LABEL_LENGTH + 1))).toBeNull();
-    expect(parsePatientLabel(12)).toBeNull();
-    expect(parsePatientLabel(null)).toBeNull();
+    for (const bad of ['', '   ', 'x'.repeat(MAX_DISPLAY_ID_LENGTH + 1), 12, null, undefined]) expect(parseDisplayId(bad)).toBeNull();
+    expect(parseDisplayId('x'.repeat(MAX_DISPLAY_ID_LENGTH))).toHaveLength(MAX_DISPLAY_ID_LENGTH);
   });
 
   it('rejects control and invisible formatting characters', () => {
-    expect(parsePatientLabel('Bed\u000012')).toBeNull();
-    expect(parsePatientLabel('Bed 12‮')).toBeNull(); // right-to-left override
-    expect(parsePatientLabel('Bed​12')).toBeNull(); // zero-width space
+    expect(parseDisplayId('Bed\u000012')).toBeNull();
+    expect(parseDisplayId('Bed 12‮')).toBeNull(); // right-to-left override
+    expect(parseDisplayId('Bed​12')).toBeNull(); // zero-width space
+  });
+});
+
+describe('parseDescription', () => {
+  it('is optional: missing or blank means none', () => {
+    for (const none of [undefined, null, '', '   ']) expect(parseDescription(none)).toBeUndefined();
+  });
+
+  it('tidies a description and enforces the limits', () => {
+    expect(parseDescription('  hip   replacement ')).toBe('hip replacement');
+    expect(parseDescription('x'.repeat(MAX_DESCRIPTION_LENGTH))).toHaveLength(MAX_DESCRIPTION_LENGTH);
+    expect(parseDescription('x'.repeat(MAX_DESCRIPTION_LENGTH + 1))).toBeNull();
+    expect(parseDescription(42)).toBeNull();
+    expect(parseDescription('note‮')).toBeNull();
+  });
+});
+
+describe('displayIdKey', () => {
+  it('ignores case and spacing', () => {
+    expect(displayIdKey('bed  12')).toBe(displayIdKey('Bed 12'));
+    expect(displayIdKey('Bed 12')).not.toBe(displayIdKey('Bed 13'));
   });
 });

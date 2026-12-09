@@ -14,7 +14,7 @@ export function createApp(
   app.all('/api/{*splat}', (req, res, next) => {
     route({
       method: req.method, path: req.path, body: req.body as unknown,
-      patientId: req.header('x-patient-id') ?? null, staffKey: req.header('x-staff-key') ?? null,
+      patientId: req.header('x-patient-id') ?? null, staffKey: req.header('x-staff-key') ?? null, adminKey: req.header('x-admin-key') ?? null,
     })
       .then(({ status, body }) => (body === undefined ? res.status(status).end() : res.status(status).json(body)))
       .catch(next);

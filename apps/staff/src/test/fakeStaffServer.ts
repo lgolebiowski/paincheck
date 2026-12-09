@@ -1,6 +1,5 @@
 import { ApiError } from '@paincheck/shared/api/http';
 import { INVITE_ALPHABET, INVITE_CODE_LENGTH } from '@paincheck/shared/domain/invite';
-import { parsePatientLabel } from '@paincheck/shared/domain/patient';
 import type { Invite, Patient, PatientData } from '@paincheck/shared/domain/types';
 import type { StaffApi } from '../api/client';
 
@@ -31,8 +30,12 @@ export function createFakeStaffServer(key = 'right-key') {
     state,
     patients,
     invites,
-    seed(...labels: string[]) {
-      for (const label of labels) patients.push({ id: `seed-${++n}`, label, createdAt: (clock += 60_000) });
+    /** Patients as the management app would add them: a displayId, or [displayId, description]. */
+    seed(...items: (string | [string, string])[]) {
+      for (const item of items) {
+        const [displayId, description] = typeof item === 'string' ? [item, undefined] : item;
+        patients.push({ id: `seed-${++n}`, displayId, createdAt: (clock += 60_000), ...(description ? { description } : {}) });
+      }
     },
     /** As if the patient's phone joined. */
     link(id: string) {
@@ -47,14 +50,6 @@ export function createFakeStaffServer(key = 'right-key') {
         async listPatients() {
           check(given);
           return [...patients];
-        },
-        async addPatient(label) {
-          check(given);
-          const clean = parsePatientLabel(label);
-          if (!clean) throw new ApiError(400, 'invalid label');
-          const p: Patient = { id: `p-${++n}`, label: clean, createdAt: (clock += 60_000) };
-          patients.push(p);
-          return { patient: p, invite: newInvite(p.id) };
         },
         async getHistory(id) {
           check(given);

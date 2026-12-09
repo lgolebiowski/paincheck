@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyStructuredResultV2, LambdaFunctionURLEvent } from 'aws-lambda';
@@ -27,6 +28,21 @@ function required(name: string): string {
 
 const repo = createDynamoRepo(DynamoDBDocumentClient.from(new DynamoDBClient({})), TABLE);
 const lambda = new LambdaClient({});
+const secrets = new SecretsManagerClient({});
+
+/**
+ * Reads a shared key from the Secrets Manager secret named by `arnEnv`, once per Lambda container. With no ARN set,
+ * the matching routes stay off (503). A failed read is retried on the next request. A changed key takes effect as
+ * containers are replaced (or on the next deploy).
+ */
+function secretKey(arnEnv: 'STAFF_KEY_SECRET_ARN' | 'ADMIN_KEY_SECRET_ARN'): () => Promise<string | null> {
+  const arn = process.env[arnEnv];
+  if (!arn) return async () => null;
+  let value: Promise<string | null> | undefined;
+  return () => (value ??= secrets.send(new GetSecretValueCommand({ SecretId: arn }))
+    .then((r) => r.SecretString || null)
+    .catch((e) => { value = undefined; throw e; }));
+}
 
 /** Generated once on first use and shared by all instances (conditional put resolves races). */
 let vapidPromise: Promise<VapidKeys> | undefined;
@@ -58,8 +74,8 @@ const route = createRouter({
   reminders,
   records: new RecordsService(repo, reminders),
   patients: new PatientsService(repo),
-  // Staff routes stay off (503) on AWS until the stack provides a staff key secret.
-  getStaffKey: async () => null,
+  getStaffKey: secretKey('STAFF_KEY_SECRET_ARN'),
+  getAdminKey: secretKey('ADMIN_KEY_SECRET_ARN'),
 }, async () => (await getVapid()).publicKey);
 
 const json = (statusCode: number, body?: unknown): APIGatewayProxyStructuredResultV2 => ({
@@ -86,7 +102,7 @@ async function handleHttp(event: LambdaFunctionURLEvent): Promise<APIGatewayProx
   try {
     const res = await route({
       method: event.requestContext.http.method, path: event.rawPath, body,
-      patientId: event.headers['x-patient-id'] ?? null, staffKey: event.headers['x-staff-key'] ?? null,
+      patientId: event.headers['x-patient-id'] ?? null, staffKey: event.headers['x-staff-key'] ?? null, adminKey: event.headers['x-admin-key'] ?? null,
     });
     return json(res.status, res.body);
   } catch (e) {
