@@ -91,6 +91,18 @@ describe('management app', () => {
       expect(screen.queryByRole('form', { name: 'Add patient' })).not.toBeInTheDocument();
     });
 
+    it('stores an optional bed and shows it on the list', async () => {
+      const { server, view } = setup({ signedInAs: 'admin-key' });
+      view();
+      await openAddForm();
+      await userEvent.type(screen.getByLabelText('Display ID'), 'Patient 1');
+      await userEvent.type(screen.getByLabelText('Bed (optional)'), ' 4B ');
+      await submitAdd();
+      expect(await screen.findByRole('status')).toHaveTextContent('Patient 1 added.');
+      expect(server.patients[0]).toMatchObject({ displayId: 'Patient 1', bed: '4B' });
+      expect(rows()[0]).toHaveTextContent('Bed 4B');
+    });
+
     it('needs a displayId; the description can be left empty', async () => {
       const { server, view } = setup({ signedInAs: 'admin-key' });
       view();

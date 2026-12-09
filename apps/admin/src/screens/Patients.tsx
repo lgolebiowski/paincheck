@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '@paincheck/shared/api/http';
-import { MAX_DESCRIPTION_LENGTH, MAX_DISPLAY_ID_LENGTH, parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
+import { MAX_BED_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_DISPLAY_ID_LENGTH, parseBed, parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
 import type { Patient } from '@paincheck/shared/domain/types';
 import { fill } from '@paincheck/shared/i18n/core';
 import { Header, styles } from '../components/Header';
@@ -79,21 +79,24 @@ function AddForm({ onAdded, onCancel }: { onAdded: (p: Patient) => void; onCance
   const { t } = useLang();
   const api = useAdminApi();
   const [displayId, setDisplayId] = useState('');
+  const [bed, setBed] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<'invalidDisplayId' | 'invalidDescription' | 'duplicate' | 'addFailed' | null>(null);
+  const [problem, setProblem] = useState<'invalidDisplayId' | 'invalidBed' | 'invalidDescription' | 'duplicate' | 'addFailed' | null>(null);
   const p = t.patients;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const id = parseDisplayId(displayId);
     if (!id) return setProblem('invalidDisplayId');
+    const bedValue = parseBed(bed);
+    if (bedValue === null) return setProblem('invalidBed');
     const desc = parseDescription(description);
     if (desc === null) return setProblem('invalidDescription');
     setBusy(true);
     setProblem(null);
     try {
-      return onAdded(await api.addPatient({ displayId: id, ...(desc ? { description: desc } : {}) }));
+      return onAdded(await api.addPatient({ displayId: id, ...(bedValue ? { bed: bedValue } : {}), ...(desc ? { description: desc } : {}) }));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return; // signed out
       setProblem(err instanceof ApiError && err.status === 409 ? 'duplicate' : err instanceof ApiError && err.status === 400 ? 'invalidDisplayId' : 'addFailed');
@@ -101,7 +104,7 @@ function AddForm({ onAdded, onCancel }: { onAdded: (p: Patient) => void; onCance
     setBusy(false);
   };
 
-  const max = { max: problem === 'invalidDescription' ? MAX_DESCRIPTION_LENGTH : MAX_DISPLAY_ID_LENGTH };
+  const max = { max: problem === 'invalidDescription' ? MAX_DESCRIPTION_LENGTH : problem === 'invalidBed' ? MAX_BED_LENGTH : MAX_DISPLAY_ID_LENGTH };
   return (
     <form onSubmit={submit} noValidate aria-label={p.add} style={{ ...styles.card, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -109,6 +112,12 @@ function AddForm({ onAdded, onCancel }: { onAdded: (p: Patient) => void; onCance
         <input id="display-id" value={displayId} onChange={(e) => setDisplayId(e.target.value)} maxLength={MAX_DISPLAY_ID_LENGTH} autoComplete="off" autoFocus
           aria-invalid={problem === 'invalidDisplayId' || problem === 'duplicate'} aria-describedby="display-id-hint" style={styles.input} />
         <p id="display-id-hint" style={styles.hint}>{fill(p.displayIdHint, { max: MAX_DISPLAY_ID_LENGTH })}</p>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <label htmlFor="bed" style={{ fontSize: 15, fontWeight: 600 }}>{p.bed}</label>
+        <input id="bed" value={bed} onChange={(e) => setBed(e.target.value)} maxLength={MAX_BED_LENGTH} autoComplete="off"
+          aria-invalid={problem === 'invalidBed'} aria-describedby="bed-hint" style={{ ...styles.input, maxWidth: 200 }} />
+        <p id="bed-hint" style={styles.hint}>{p.bedHint}</p>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <label htmlFor="description" style={{ fontSize: 15, fontWeight: 600 }}>{p.description}</label>
@@ -154,7 +163,10 @@ function PatientRow({ patient, onDeleted }: { patient: Patient; onDeleted: () =>
     <li style={{ ...styles.card, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>{patient.displayId}</span>
+          <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 16, fontWeight: 600 }}>{patient.displayId}</span>
+            {patient.bed && <span style={{ fontSize: 13, color: '#525252' }}>{fill(p.bedLine, { b: patient.bed })}</span>}
+          </span>
           {patient.description && <span style={{ fontSize: 14, color: '#404040' }}>{patient.description}</span>}
           {patient.linkedAt && <span style={{ fontSize: 13, color: '#525252' }}>{p.phoneLinked}</span>}
         </span>

@@ -10,14 +10,19 @@ export interface Strings extends CoreStrings {
   };
   patients: {
     title: string; empty: string; loading: string; failed: string; retry: string;
-    signOut: string; link: string; linkAria: string; back: string;
+    signOut: string; back: string;
+  };
+  ward: {
+    banner: string; banner1: string; avgResponse: string; filterLabel: string; all: string; attention: string; above: string; noMatch: string;
+    attnTitle: string; attnSub: string; medTitle: string; medSub: string; okTitle: string; okSub: string; noReadings: string;
+    bed: string; bedAria: string; minAgo: string; hAgo: string; at: string; noMed: string; aria: string; ariaNone: string;
   };
   invite: {
     title: string; scan: string; orType: string; validUntil: string; linkLabel: string; qrLabel: string;
     noCode: string; create: string; creating: string; again: string; failed: string; gone: string; done: string;
   };
   history: {
-    empty: string; failed: string; gone: string; retry: string; linked: string; notLinked: string; linkPhone: string; open: string;
+    empty: string; failed: string; gone: string; retry: string; linked: string; notLinked: string; linkPhone: string;
     title: string; range: string;
     sAvg: string; sOk: string; sResp: string; sChange: string;
     trend: string; ok: string; resp: string; change: string;
@@ -44,7 +49,15 @@ const en: Strings = {
   patients: {
     title: 'Patients', empty: 'No patients yet. Patients are added in the management app.', loading: 'Loading patients…',
     failed: 'Could not load patients.', retry: 'Try again', signOut: 'Sign out',
-    link: 'Link phone', linkAria: 'Link phone for {label}', back: 'Back to patients',
+    back: 'Back to patients',
+  },
+  ward: {
+    banner: '{n} patients need attention now', banner1: '1 patient needs attention now', avgResponse: 'Average response today: {m}',
+    filterLabel: 'Filter patients', all: 'All', attention: 'Needs attention', above: 'Pain > 3', noMatch: 'No patients match this filter.',
+    attnTitle: 'Needs attention', attnSub: 'Waiting {m} min · no medication', medTitle: 'Medicated', medSub: '{m} min after pain {p}',
+    okTitle: 'Comfortable', okSub: 'Pain 3 or below', noReadings: 'No readings yet',
+    bed: 'Bed {b}', bedAria: ', bed {b}', minAgo: '{m} min ago', hAgo: '{h} h ago', at: 'at {t}', noMed: 'No medication',
+    aria: '{name}{bed}, latest pain {p}, {status}. Open pain history.', ariaNone: '{name}{bed}, {status}. Open pain history.',
   },
   invite: {
     title: 'Link phone', scan: 'Ask the patient to scan this with their phone’s camera.',
@@ -56,7 +69,7 @@ const en: Strings = {
   },
   history: {
     empty: 'No pain readings yet.', failed: 'Could not load this patient’s history.', gone: 'This patient is no longer on the list.', retry: 'Try again',
-    linked: 'Phone linked {when}', notLinked: 'No phone linked yet', linkPhone: 'Link phone', open: 'Open pain history for {label}',
+    linked: 'Phone linked {when}', notLinked: 'No phone linked yet', linkPhone: 'Link phone',
     title: 'Pain history',
     range: '{a} · {n} days',
     sAvg: 'Average pain', sOk: 'At acceptable level (≤3)', sResp: 'Staff response', sChange: 'Change after dose',
@@ -92,7 +105,15 @@ const pl: Strings = {
   patients: {
     title: 'Pacjenci', empty: 'Brak pacjentów. Pacjentów dodaje się w aplikacji do zarządzania.', loading: 'Wczytywanie pacjentów…',
     failed: 'Nie udało się wczytać pacjentów.', retry: 'Spróbuj ponownie', signOut: 'Wyloguj',
-    link: 'Połącz telefon', linkAria: 'Połącz telefon: {label}', back: 'Wróć do listy pacjentów',
+    back: 'Wróć do listy pacjentów',
+  },
+  ward: {
+    banner: 'Pacjenci wymagający uwagi: {n}', banner1: 'Pacjenci wymagający uwagi: 1', avgResponse: 'Średni czas reakcji dziś: {m}',
+    filterLabel: 'Filtruj pacjentów', all: 'Wszyscy', attention: 'Wymaga uwagi', above: 'Ból > 3', noMatch: 'Brak pacjentów dla tego filtra.',
+    attnTitle: 'Wymaga uwagi', attnSub: 'Czeka {m} min · bez leku', medTitle: 'Podano lek', medSub: '{m} min po bólu {p}',
+    okTitle: 'Komfort', okSub: 'Ból 3 lub mniej', noReadings: 'Brak odczytów',
+    bed: 'Łóżko {b}', bedAria: ', łóżko {b}', minAgo: '{m} min temu', hAgo: '{h} godz. temu', at: 'o {t}', noMed: 'Brak leku',
+    aria: '{name}{bed}, ostatni ból {p}, {status}. Otwórz historię bólu.', ariaNone: '{name}{bed}, {status}. Otwórz historię bólu.',
   },
   invite: {
     title: 'Połącz telefon', scan: 'Poproś pacjenta o zeskanowanie kodu aparatem telefonu.',
@@ -104,7 +125,7 @@ const pl: Strings = {
   },
   history: {
     empty: 'Brak odczytów bólu.', failed: 'Nie udało się wczytać historii pacjenta.', gone: 'Tego pacjenta nie ma już na liście.', retry: 'Spróbuj ponownie',
-    linked: 'Telefon połączony {when}', notLinked: 'Telefon nie jest jeszcze połączony', linkPhone: 'Połącz telefon', open: 'Otwórz historię bólu: {label}',
+    linked: 'Telefon połączony {when}', notLinked: 'Telefon nie jest jeszcze połączony', linkPhone: 'Połącz telefon',
     title: 'Historia bólu',
     range: '{a} · {n} dni',
     sAvg: 'Średni ból', sOk: 'Na poziomie akceptowalnym (≤3)', sResp: 'Reakcja personelu', sChange: 'Zmiana po leku',

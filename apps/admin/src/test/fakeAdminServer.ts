@@ -1,5 +1,5 @@
 import { ApiError } from '@paincheck/shared/api/http';
-import { displayIdKey, parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
+import { displayIdKey, parseBed, parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
 import type { Patient } from '@paincheck/shared/domain/types';
 import type { AdminApi } from '../api/client';
 
@@ -35,9 +35,10 @@ export function createFakeAdminServer(key = 'admin-key') {
           check(given);
           const displayId = parseDisplayId(input.displayId);
           const description = parseDescription(input.description);
-          if (!displayId || description === null) throw new ApiError(400, 'invalid');
+          const bed = parseBed(input.bed);
+          if (!displayId || description === null || bed === null) throw new ApiError(400, 'invalid');
           if (patients.some((p) => displayIdKey(p.displayId) === displayIdKey(displayId))) throw new ApiError(409, 'displayId already in use');
-          const p: Patient = { id: `p-${++n}`, displayId, createdAt: (clock += 60_000), ...(description ? { description } : {}) };
+          const p: Patient = { id: `p-${++n}`, displayId, createdAt: (clock += 60_000), ...(bed ? { bed } : {}), ...(description ? { description } : {}) };
           patients.push(p);
           return p;
         },

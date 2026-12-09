@@ -32,8 +32,17 @@ describe('management API (/api/admin)', () => {
     const b = (await request(app).post('/api/admin/patients').set(admin).send({ displayId: 'Room 3', description: '  ' }).expect(201)).body;
     expect(b).toEqual({ id: expect.stringMatching(UUID), displayId: 'Room 3', createdAt: NOW + 1000 });
     expect((await request(app).get('/api/admin/patients').set(admin).expect(200)).body.patients).toEqual([a, b]);
-    // Staff see the same patients.
-    expect((await request(app).get('/api/staff/patients').set(staff).expect(200)).body.patients).toEqual([a, b]);
+    // Staff see the same patients (with their pain overview, empty so far).
+    expect((await request(app).get('/api/staff/patients').set(staff).expect(200)).body.patients).toEqual([{ ...a, recent: { readings: [], doses: [] } }, { ...b, recent: { readings: [], doses: [] } }]);
+  });
+
+  it('stores an optional bed, tidied and validated', async () => {
+    const { app } = setupApp();
+    const p = (await request(app).post('/api/admin/patients').set(admin).send({ displayId: 'Patient 1', bed: ' 4B ' }).expect(201)).body;
+    expect(p).toMatchObject({ displayId: 'Patient 1', bed: '4B' });
+    expect((await request(app).post('/api/admin/patients').set(admin).send({ displayId: 'Patient 2', bed: '  ' }).expect(201)).body).not.toHaveProperty('bed');
+    await request(app).post('/api/admin/patients').set(admin).send({ displayId: 'Patient 3', bed: 'x'.repeat(21) }).expect(400);
+    await request(app).post('/api/admin/patients').set(admin).send({ displayId: 'Patient 3', bed: 7 }).expect(400);
   });
 
   it('refuses a displayId already in use, ignoring case and spacing (409)', async () => {

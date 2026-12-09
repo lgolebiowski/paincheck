@@ -9,6 +9,7 @@ import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscr
 const toPatient = (i: Record<string, unknown>): Patient => ({
   id: i.id as string, displayId: i.displayId as string, createdAt: i.createdAt as number,
   ...(typeof i.description === 'string' ? { description: i.description } : {}),
+  ...(typeof i.bed === 'string' ? { bed: i.bed } : {}),
   ...(typeof i.linkedAt === 'number' ? { linkedAt: i.linkedAt } : {}),
 });
 
@@ -87,7 +88,7 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
             { Put: { TableName: table, Item: { pk: `DISPLAYID#${displayIdKey(p.displayId)}`, sk: 'DISPLAYID', patientId: p.id }, ConditionExpression: 'attribute_not_exists(pk)' } },
             { Put: {
               TableName: table, ConditionExpression: 'attribute_not_exists(pk)',
-              Item: { pk: PATIENTS, sk: `P#${p.id}`, id: p.id, displayId: p.displayId, createdAt: p.createdAt, ...(p.description ? { description: p.description } : {}) },
+              Item: { pk: PATIENTS, sk: `P#${p.id}`, id: p.id, displayId: p.displayId, createdAt: p.createdAt, ...(p.description ? { description: p.description } : {}), ...(p.bed ? { bed: p.bed } : {}) },
             } },
           ],
         }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayIdKey, MAX_DESCRIPTION_LENGTH, MAX_DISPLAY_ID_LENGTH, parseDescription, parseDisplayId } from './patient';
+import { displayIdKey, MAX_BED_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_DISPLAY_ID_LENGTH, parseBed, parseDescription, parseDisplayId } from './patient';
 
 describe('parseDisplayId', () => {
   it('accepts an id and tidies whitespace', () => {
@@ -38,5 +38,15 @@ describe('displayIdKey', () => {
   it('ignores case and spacing', () => {
     expect(displayIdKey('bed  12')).toBe(displayIdKey('Bed 12'));
     expect(displayIdKey('Bed 12')).not.toBe(displayIdKey('Bed 13'));
+  });
+});
+
+describe('parseBed', () => {
+  it('is optional and tidied', () => {
+    for (const none of [undefined, null, '', '  ']) expect(parseBed(none)).toBeUndefined();
+    expect(parseBed(' 4B ')).toBe('4B');
+    expect(parseBed('x'.repeat(MAX_BED_LENGTH))).toHaveLength(MAX_BED_LENGTH);
+    expect(parseBed('x'.repeat(MAX_BED_LENGTH + 1))).toBeNull();
+    expect(parseBed(12)).toBeNull();
   });
 });

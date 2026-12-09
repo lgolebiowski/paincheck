@@ -1,11 +1,13 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { LangProvider } from './i18n/LangContext';
 import { SessionProvider } from './session/Session';
 import { sampleData } from '@paincheck/shared/domain/seed';
+import type { Dose, Reading } from '@paincheck/shared/domain/types';
+import { REFRESH_MS } from './screens/Patients';
 import { createFakeStaffServer } from './test/fakeStaffServer';
 
 const KEY_STORAGE = 'painStaff.key';
@@ -25,7 +27,14 @@ const signIn = async (key: string) => {
   await userEvent.type(screen.getByLabelText('Staff key'), key);
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 };
-const listedLabels = () => within(screen.getByRole('list', { name: 'Patients' })).getAllByRole('listitem').map((li) => li.querySelector('span span')?.textContent);
+/** Patient cards in order; each card's accessible name starts with the patient's displayId. */
+const cards = () => within(screen.getByRole('list', { name: 'Patients' })).getAllByRole('link');
+const listedLabels = () => cards().map((a) => a.getAttribute('aria-label')!.split(',')[0]);
+const card = (displayId: string) => screen.getByRole('link', { name: new RegExp(`^${displayId},`) });
+const findCard = (displayId: string) => screen.findByRole('link', { name: new RegExp(`^${displayId},`) });
+const MIN = 60_000;
+const reading = (id: string, minAgo: number, level: number): Reading => ({ id, at: Date.now() - minAgo * MIN, level });
+const dose = (id: string, minAgo: number, drug: Dose['drug'] = 'P'): Dose => ({ id, at: Date.now() - minAgo * MIN, drug, by: '214' });
 
 describe('staff app', () => {
   beforeEach(() => window.localStorage.clear());
@@ -80,14 +89,18 @@ describe('staff app', () => {
       expect(await screen.findByText('No patients yet. Patients are added in the management app.')).toBeInTheDocument();
     });
 
-    it('lists patients by displayId, numbers in number order, with their description; no way to add or delete', async () => {
+    it('patients without readings: grey card, bed on the right, no Link phone or add/delete on the list', async () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
-      server.seed('Bed 10', 'Room 1', ['Bed 2', 'Hip replacement']);
+      const [p10] = server.seed({ displayId: 'Patient 10', bed: '4' }, 'Patient 2');
+      server.link(p10!);
       view();
       await screen.findByRole('list', { name: 'Patients' });
-      expect(listedLabels()).toEqual(['Bed 2', 'Bed 10', 'Room 1']);
-      expect(screen.getByText('Hip replacement')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /add patient/i })).not.toBeInTheDocument();
+      expect(listedLabels()).toEqual(['Patient 2', 'Patient 10']);
+      expect(card('Patient 10')).toHaveTextContent('Bed 4');
+      expect(card('Patient 10')).toHaveTextContent('No readings yet');
+      expect(card('Patient 2')).toHaveTextContent('No phone linked yet');
+      expect(card('Patient 2')).toHaveTextContent('–');
+      expect(screen.queryByRole('link', { name: /link phone/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /add|delete/i })).not.toBeInTheDocument();
     });
 
@@ -99,7 +112,7 @@ describe('staff app', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Could not load patients.');
       server.state.offline = false;
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-      expect(await screen.findByText('Bed 1')).toBeInTheDocument();
+      expect(await findCard('Bed 1')).toBeInTheDocument();
     });
 
     it('sends unknown paths to the patient list', async () => {
@@ -109,11 +122,12 @@ describe('staff app', () => {
   });
 
   describe('linking a phone', () => {
-    it('from the list, creates a new code for a patient (codes are never shown twice)', async () => {
+    it('from the patient’s history, creates a new code (codes are never shown twice)', async () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
       server.seed('Bed 4');
       view();
-      await userEvent.click(await screen.findByRole('link', { name: 'Link phone for Bed 4' }));
+      await userEvent.click(await findCard('Bed 4'));
+      await userEvent.click(await screen.findByRole('link', { name: 'Link phone' }));
       expect(screen.getByText(/Codes are only shown once/)).toBeInTheDocument();
       expect(screen.queryByRole('img')).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
@@ -134,7 +148,8 @@ describe('staff app', () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
       server.seed('Bed 3');
       view();
-      await userEvent.click(await screen.findByRole('link', { name: 'Link phone for Bed 3' }));
+      await userEvent.click(await findCard('Bed 3'));
+      await userEvent.click(await screen.findByRole('link', { name: 'Link phone' }));
       server.state.key = 'changed-key';
       await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
       expect(await screen.findByRole('heading', { name: 'Staff sign-in' })).toBeInTheDocument();
@@ -150,18 +165,6 @@ describe('staff app', () => {
   });
 
   describe('linked phones and patient history', () => {
-    it('offers Link phone only for patients whose phone is not linked yet', async () => {
-      const { server, view } = setup({ signedInAs: 'right-key' });
-      server.seed('Bed 1', 'Bed 2');
-      server.link(server.patients[0]!.id);
-      view();
-      await screen.findByRole('list', { name: 'Patients' });
-      expect(screen.queryByRole('link', { name: 'Link phone for Bed 1' })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Link phone for Bed 2' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Open pain history for Bed 1' })).toHaveTextContent(/Phone linked/);
-      expect(screen.getByRole('link', { name: 'Open pain history for Bed 2' })).toHaveTextContent('No phone linked yet');
-    });
-
     it('tapping a patient opens their pain history', async () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
       server.seed('Bed 12');
@@ -169,7 +172,7 @@ describe('staff app', () => {
       server.link(id);
       server.setHistory(id, sampleData());
       view();
-      await userEvent.click(await screen.findByRole('link', { name: 'Open pain history for Bed 12' }));
+      await userEvent.click(await findCard('Bed 12'));
       expect(await screen.findByRole('heading', { name: 'Pain history · Bed 12' })).toBeInTheDocument();
       expect(screen.getByText('Average pain')).toBeInTheDocument();
       expect(screen.getByRole('img', { name: /Pain readings from/ })).toBeInTheDocument();
@@ -183,7 +186,7 @@ describe('staff app', () => {
       const { server, view } = setup({ signedInAs: 'right-key' });
       server.seed('Bed 3');
       view();
-      await userEvent.click(await screen.findByRole('link', { name: 'Open pain history for Bed 3' }));
+      await userEvent.click(await findCard('Bed 3'));
       expect(await screen.findByText('No pain readings yet.')).toBeInTheDocument();
       expect(screen.getByText('No phone linked yet')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('link', { name: 'Link phone' }));
@@ -193,6 +196,95 @@ describe('staff app', () => {
     it('says so when the patient no longer exists', async () => {
       setup({ signedInAs: 'right-key', path: '/patients/missing' }).view();
       expect(await screen.findByRole('alert')).toHaveTextContent('This patient is no longer on the list.');
+    });
+  });
+
+  describe('ward overview (as in the design)', () => {
+    function ward() {
+      const ctx = setup({ signedInAs: 'right-key' });
+      const [p1, p2, p3, p4] = ctx.server.seed(
+        { displayId: 'Patient 1', bed: '3' }, { displayId: 'Patient 2', bed: '8' }, { displayId: 'Patient 3', bed: '7' },
+        { displayId: 'Patient 4', bed: '5' }, { displayId: 'Patient 5' },
+      );
+      for (const id of [p1, p2, p3, p4]) ctx.server.link(id!);
+      ctx.server.setHistory(p1!, { readings: [reading('a', 18, 7)], doses: [dose('a1', 200, 'M')] }); // waiting, no dose since
+      ctx.server.setHistory(p2!, { readings: [reading('b', 10, 6)], doses: [] }); // waiting
+      ctx.server.setHistory(p3!, { readings: [reading('c0', 120, 8), reading('c', 40, 5)], doses: [dose('c1', 110), dose('c2', 30)] }); // medicated 10 min after
+      ctx.server.setHistory(p4!, { readings: [reading('d', 55, 3)], doses: [dose('d1', 300)] }); // comfortable
+      return ctx;
+    }
+
+    it('orders by who needs attention, with status, badge and last medication on each card', async () => {
+      ward().view();
+      await screen.findByRole('list', { name: 'Patients' });
+      expect(listedLabels()).toEqual(['Patient 1', 'Patient 2', 'Patient 3', 'Patient 4', 'Patient 5']);
+      expect(card('Patient 1')).toHaveTextContent('7');
+      expect(card('Patient 1')).toHaveTextContent('Bed 3');
+      expect(card('Patient 1')).toHaveTextContent('Needs attention · Waiting 18 min · no medication');
+      expect(card('Patient 1')).toHaveTextContent(/18 min ago · Morphine 2.5 mg at \d\d:\d\d/);
+      expect(card('Patient 2')).toHaveTextContent('10 min ago · No medication');
+      expect(card('Patient 3')).toHaveTextContent('Medicated · 10 min after pain 5');
+      expect(card('Patient 4')).toHaveTextContent('Comfortable · Pain 3 or below');
+      expect(card('Patient 5')).toHaveTextContent('No phone linked yet');
+      expect(card('Patient 1').getAttribute('aria-label')).toBe('Patient 1, bed 3, latest pain 7, Needs attention · Waiting 18 min · no medication. Open pain history.');
+    });
+
+    it('shows how many need attention and today’s average response time', async () => {
+      ward().view();
+      // Patient 3's pain 8 was answered after 10 min; nothing else above 3 was answered within 60 min.
+      expect(await screen.findByRole('status')).toHaveTextContent('2 patients need attention nowAverage response today: 10 min');
+    });
+
+    it('filters: all, needs attention, pain above 3, with counts', async () => {
+      ward().view();
+      await screen.findByRole('list', { name: 'Patients' });
+      const filters = within(screen.getByRole('group', { name: 'Filter patients' }));
+      expect(filters.getByRole('button', { name: 'All 5' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(filters.getByRole('button', { name: 'Needs attention 2' }));
+      expect(listedLabels()).toEqual(['Patient 1', 'Patient 2']);
+      await userEvent.click(filters.getByRole('button', { name: 'Pain > 3 3' }));
+      expect(listedLabels()).toEqual(['Patient 1', 'Patient 2', 'Patient 3']);
+      await userEvent.click(filters.getByRole('button', { name: 'All 5' }));
+      expect(cards()).toHaveLength(5);
+    });
+
+    it('says when no patient matches a filter, and shows no banner when nobody needs attention', async () => {
+      const { server, view } = setup({ signedInAs: 'right-key' });
+      const [id] = server.seed('Patient 1');
+      server.link(id!);
+      server.setHistory(id!, { readings: [reading('a', 5, 2)], doses: [] });
+      view();
+      await screen.findByRole('list', { name: 'Patients' });
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Needs attention 0' }));
+      expect(screen.getByText('No patients match this filter.')).toBeInTheDocument();
+    });
+
+    describe('updates by itself', () => {
+      afterEach(() => vi.useRealTimers());
+
+      it('reloads every 30 seconds and when the tab is shown again, keeping the list on a failed refresh', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const { server, view } = setup({ signedInAs: 'right-key' });
+        const [id] = server.seed('Patient 1');
+        server.link(id!);
+        view();
+        expect(await findCard('Patient 1')).toHaveTextContent('No readings yet');
+
+        server.setHistory(id!, { readings: [reading('a', 1, 8)], doses: [] });
+        await vi.advanceTimersByTimeAsync(REFRESH_MS);
+        await vi.waitFor(() => expect(card('Patient 1')).toHaveTextContent('Needs attention'));
+
+        server.state.offline = true;
+        await vi.advanceTimersByTimeAsync(REFRESH_MS);
+        expect(card('Patient 1')).toHaveTextContent('Needs attention');
+        expect(screen.queryByText('Could not load patients.')).not.toBeInTheDocument();
+
+        server.state.offline = false;
+        server.setHistory(id!, { readings: [reading('a', 1, 8), reading('b', 0, 2)], doses: [] });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.waitFor(() => expect(card('Patient 1')).toHaveTextContent('Comfortable'));
+      });
     });
   });
 });

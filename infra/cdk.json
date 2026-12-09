@@ -1,7 +1,15 @@
 {
   "app": "npx tsx bin/infra.ts",
-  "watch": { "exclude": ["node_modules", "cdk.out", "test"] },
+  "watch": {
+    "exclude": [
+      "node_modules",
+      "cdk.out",
+      "test"
+    ]
+  },
   "context": {
-    "@aws-cdk/core:newStyleStackSynthesis": true
+    "@aws-cdk/core:newStyleStackSynthesis": true,
+    "domainName": "afteryou.click",
+    "hostedZoneId": "Z054997229CJY01UXITU6"
   }
 }

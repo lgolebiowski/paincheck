@@ -59,7 +59,10 @@ export function PatientHistory() {
           <>
             <div style={{ ...styles.card, display: 'flex', alignItems: 'center', gap: 12 }}>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ fontSize: 16, fontWeight: 600 }}>{load.patient.displayId}</span>
+                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>{load.patient.displayId}</span>
+                  {load.patient.bed && <span style={{ fontSize: 13, color: '#525252' }}>{fill(t.ward.bed, { b: load.patient.bed })}</span>}
+                </span>
                 {load.patient.description && <span style={{ fontSize: 14, color: '#404040' }}>{load.patient.description}</span>}
                 <span style={{ fontSize: 13, color: '#525252' }}>{load.patient.linkedAt ? fill(h.linked, { when: when(load.patient.linkedAt) }) : h.notLinked}</span>
               </span>

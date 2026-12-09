@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { normalizeInviteCode } from '@paincheck/shared/domain/invite';
-import { parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
+import { parseBed, parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
 import type { PatientsService } from './patients';
 import type { RecordsService } from './records';
 import type { ReminderService } from './reminders';
@@ -99,7 +99,9 @@ export function createRouter(
         if (!displayId) return bad('invalid displayId');
         const description = parseDescription(b.description);
         if (description === null) return bad('invalid description');
-        const added = await patients.add(displayId, description);
+        const bed = parseBed(b.bed);
+        if (bed === null) return bad('invalid bed');
+        const added = await patients.add({ displayId, description, bed });
         return added === 'duplicate' ? { status: 409, body: { error: 'displayId already in use' } } : { status: 201, body: added };
       }
       default: {
@@ -120,7 +122,7 @@ export function createRouter(
 
     switch (route) {
       case 'GET /api/staff/patients':
-        return { status: 200, body: { patients: await patients.list() } };
+        return { status: 200, body: { patients: await patients.overview() } };
       default: {
         const history = /^GET \/api\/staff\/patients\/([^/]+)\/history$/.exec(route);
         if (history) {

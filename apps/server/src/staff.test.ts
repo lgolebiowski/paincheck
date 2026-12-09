@@ -31,7 +31,7 @@ describe('staff API', () => {
     const p = await addPatient('Bed 1');
     await request(app).post('/api/staff/patients').set(staff).send({ displayId: 'Bed 2' }).expect(404);
     await request(app).delete(`/api/staff/patients/${p.id}`).set(staff).expect(404);
-    expect((await request(app).get('/api/staff/patients').set(staff)).body.patients).toEqual([p]);
+    expect((await request(app).get('/api/staff/patients').set(staff)).body.patients).toEqual([{ ...p, recent: { readings: [], doses: [] } }]);
   });
 
   it('issues invite codes for an existing patient only', async () => {
@@ -118,5 +118,34 @@ describe('patient history for staff', () => {
     const { app } = setupApp();
     await request(app).get(`/api/staff/patients/${UNKNOWN}/history`).set(staff).expect(404);
     await request(app).get('/api/staff/patients/nope/history').set(staff).expect(404);
+  });
+});
+
+describe('staff patient list (overview)', () => {
+  it('gives each patient their latest reading and dose, and only the last 24 hours in full', async () => {
+    const { app, repo, addLinkedPatient, advance } = setupApp();
+    const p = await addLinkedPatient('Patient 1');
+    const DAY = 24 * 60 * 60_000;
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'old', at: NOW, level: 8 }).expect(201);
+    advance(DAY + 60_000);
+    const later = NOW + DAY + 60_000;
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'new', at: later, level: 6 }).expect(201);
+    // There is no staff dose API yet, so the dose goes straight into storage. It is older than 24 hours.
+    const dose = { id: 'd1', at: NOW, drug: 'P' as const, by: '214' }; // 24 h + 1 min before the list is read
+    await repo.putDose(p.id, dose);
+    const list = (await request(app).get('/api/staff/patients').set(staff).expect(200)).body.patients;
+    expect(list).toEqual([expect.objectContaining({
+      id: p.id, latestReading: { id: 'new', at: later, level: 6 }, lastDose: dose,
+      recent: { readings: [{ id: 'new', at: later, level: 6 }], doses: [] },
+    })]);
+  });
+
+  it('the management list never carries pain data', async () => {
+    const { app, addLinkedPatient } = setupApp();
+    const p = await addLinkedPatient('Patient 1');
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'r', at: NOW, level: 6 }).expect(201);
+    const [listed] = (await request(app).get('/api/admin/patients').set({ 'x-admin-key': 'test-admin-key-9876543210' })).body.patients;
+    expect(listed).not.toHaveProperty('latestReading');
+    expect(listed).not.toHaveProperty('recent');
   });
 });

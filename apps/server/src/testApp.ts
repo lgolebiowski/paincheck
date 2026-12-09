@@ -24,8 +24,8 @@ export function setupApp({ staffKey = STAFF_KEY, adminKey = ADMIN_KEY }: { staff
     getStaffKey: async () => staffKey, getAdminKey: async () => adminKey,
   }, 'PUBKEY', () => t);
   /** Adds a patient through the management API. */
-  const addPatient = async (displayId: string, description?: string): Promise<Patient> =>
-    (await request(app).post('/api/admin/patients').set(admin).send({ displayId, description }).expect(201)).body as Patient;
+  const addPatient = async (displayId: string, description?: string, bed?: string): Promise<Patient> =>
+    (await request(app).post('/api/admin/patients').set(admin).send({ displayId, description, bed }).expect(201)).body as Patient;
   /** Adds a patient and links a phone to it, as the staff and patient apps do. */
   const addLinkedPatient = async (displayId: string): Promise<Patient> => {
     const p = await addPatient(displayId);

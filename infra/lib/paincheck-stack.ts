@@ -1,11 +1,14 @@
 import { resolve } from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import type * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
@@ -16,6 +19,9 @@ export const MAX_REMINDER_DELAY_SECONDS = 45;
 const FUNCTION_NAME = 'paincheck-api';
 const repoRoot = resolve(import.meta.dirname, '../..');
 const serverDir = resolve(repoRoot, 'apps/server');
+/** Each site's subdomain when the stack is given a custom domain (e.g. patient.afteryou.click). */
+export const SUBDOMAINS = { patient: 'patient', staff: 'staff', admin: 'admin' } as const;
+
 const appDirs = {
   patient: resolve(repoRoot, 'apps/patient'),
   staff: resolve(repoRoot, 'apps/staff'),
@@ -31,6 +37,11 @@ export interface PaincheckStackProps extends StackProps {
   vapidSubject: string;
   /** Built frontend to deploy for every site instead of each app's `dist` (tests). */
   frontendDir?: string;
+  /**
+   * Serve the sites at <subdomain>.<zoneName> (see SUBDOMAINS) as well as their cloudfront.net addresses. The
+   * certificate must cover those names and be in us-east-1 (see CertStack); the alias records go in the hosted zone.
+   */
+  domain?: { zoneName: string; hostedZoneId: string; certificate: acm.ICertificate };
 }
 
 export class PaincheckStack extends Stack {
@@ -109,8 +120,12 @@ export class PaincheckStack extends Stack {
 }`),
     });
 
+    const domain = props.domain;
+    const zone = domain && route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', { hostedZoneId: domain.hostedZoneId, zoneName: domain.zoneName });
+
     /** One site. `prefix` is '' for the patient site, so its resources keep the ids (and URL) they were first deployed with. */
-    const site = (prefix: string, dir: string, extra: s3deploy.ISource[] = []) => {
+    const site = (prefix: string, subdomain: string, dir: string, extra: s3deploy.ISource[] = []) => {
+      const host = domain ? `${subdomain}.${domain.zoneName}` : undefined;
       const bucket = new s3.Bucket(this, `${prefix}Site`, {
         blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
         encryption: s3.BucketEncryption.S3_MANAGED,
@@ -121,6 +136,7 @@ export class PaincheckStack extends Stack {
       const siteOrigin = origins.S3BucketOrigin.withOriginAccessControl(bucket);
       const distribution = new cloudfront.Distribution(this, `${prefix}Cdn`, {
         priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+        ...(host && domain ? { domainNames: [host], certificate: domain.certificate } : {}),
         defaultRootObject: 'index.html',
         defaultBehavior: {
           origin: siteOrigin,
@@ -152,14 +168,18 @@ export class PaincheckStack extends Stack {
         distribution,
         distributionPaths: ['/*'],
       });
-      return `https://${distribution.distributionDomainName}`;
+      if (!host || !zone) return `https://${distribution.distributionDomainName}`;
+      const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution));
+      new route53.ARecord(this, `${prefix || 'Patient'}AliasA`, { zone, recordName: subdomain, target });
+      new route53.AaaaRecord(this, `${prefix || 'Patient'}AliasAAAA`, { zone, recordName: subdomain, target });
+      return `https://${host}`;
     };
 
-    const patientUrl = site('', appDirs.patient);
+    const patientUrl = site('', SUBDOMAINS.patient, appDirs.patient);
     // The staff app reads the patient site's address at runtime, for invite links and QR codes. (It can't be baked into
     // the build: the address only exists once the distribution does.)
-    const staffUrl = site('Staff', appDirs.staff, [s3deploy.Source.jsonData('config.json', { patientAppUrl: patientUrl })]);
-    const adminUrl = site('Admin', appDirs.admin);
+    const staffUrl = site('Staff', SUBDOMAINS.staff, appDirs.staff, [s3deploy.Source.jsonData('config.json', { patientAppUrl: patientUrl })]);
+    const adminUrl = site('Admin', SUBDOMAINS.admin, appDirs.admin);
 
     new CfnOutput(this, 'SiteUrl', { value: patientUrl, description: 'Patient app' });
     new CfnOutput(this, 'StaffSiteUrl', { value: staffUrl, description: 'Staff app' });

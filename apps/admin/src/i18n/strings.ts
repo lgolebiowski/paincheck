@@ -10,7 +10,7 @@ export interface Strings extends CoreStrings {
   };
   patients: {
     title: string; add: string; empty: string; loading: string; failed: string; retry: string; signOut: string;
-    displayId: string; displayIdHint: string; description: string; descriptionHint: string; save: string; saving: string; cancel: string;
+    displayId: string; displayIdHint: string; bed: string; bedHint: string; bedLine: string; invalidBed: string; description: string; descriptionHint: string; save: string; saving: string; cancel: string;
     invalidDisplayId: string; invalidDescription: string; duplicate: string; addFailed: string; added: string;
     delete: string; deleteAria: string; confirmTitle: string; confirmText: string; confirmDelete: string; deleting: string;
     deleteFailed: string; deleted: string; phoneLinked: string;
@@ -30,6 +30,7 @@ const en: Strings = {
     title: 'Patients', add: 'Add patient', empty: 'No patients yet.', loading: 'Loading patients…',
     failed: 'Could not load patients.', retry: 'Try again', signOut: 'Sign out',
     displayId: 'Display ID', displayIdHint: 'Shown to staff, e.g. a bed or room. Must be unique; not the patient’s name. Up to {max} characters.',
+    bed: 'Bed (optional)', bedHint: 'e.g. 12 or 4B. Staff see it as “Bed 12”.', bedLine: 'Bed {b}', invalidBed: 'The bed can be up to {max} characters.',
     description: 'Description (optional)', descriptionHint: 'Up to {max} characters.',
     save: 'Add', saving: 'Adding…', cancel: 'Cancel',
     invalidDisplayId: 'Enter a display ID of up to {max} characters.', invalidDescription: 'The description can be up to {max} characters.',
@@ -54,6 +55,7 @@ const pl: Strings = {
     title: 'Pacjenci', add: 'Dodaj pacjenta', empty: 'Brak pacjentów.', loading: 'Wczytywanie pacjentów…',
     failed: 'Nie udało się wczytać pacjentów.', retry: 'Spróbuj ponownie', signOut: 'Wyloguj',
     displayId: 'Identyfikator', displayIdHint: 'Widoczny dla personelu, np. łóżko lub sala. Musi być unikalny; nie imię i nazwisko. Do {max} znaków.',
+    bed: 'Łóżko (opcjonalnie)', bedHint: 'np. 12 lub 4B. Personel zobaczy „Łóżko 12”.', bedLine: 'Łóżko {b}', invalidBed: 'Oznaczenie łóżka może mieć do {max} znaków.',
     description: 'Opis (opcjonalnie)', descriptionHint: 'Do {max} znaków.',
     save: 'Dodaj', saving: 'Dodawanie…', cancel: 'Anuluj',
     invalidDisplayId: 'Wpisz identyfikator (do {max} znaków).', invalidDescription: 'Opis może mieć do {max} znaków.',

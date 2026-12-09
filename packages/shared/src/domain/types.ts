@@ -30,6 +30,8 @@ export interface Patient {
   displayId: string;
   /** Optional free-text note shown with the displayId. */
   description?: string;
+  /** Optional bed, e.g. "12" or "4B"; staff screens show it as "Bed 12". */
+  bed?: string;
   /** Epoch milliseconds. */
   createdAt: number;
   /** When a phone last joined with one of the patient's invite codes (epoch ms); absent until then. */
@@ -42,4 +44,12 @@ export interface Invite {
   patientId: string;
   /** Epoch milliseconds; the code stops working after this. */
   expiresAt: number;
+}
+
+/** A patient as the staff list shows them: their latest reading and dose, plus the last 24 hours (for today's response times). */
+export interface PatientOverview extends Patient {
+  latestReading?: Reading;
+  lastDose?: Dose;
+  /** Readings and doses from the last 24 hours. */
+  recent: PatientData;
 }

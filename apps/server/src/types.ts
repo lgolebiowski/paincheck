@@ -1,6 +1,6 @@
-import type { Dose, DrugCode, Invite, Lang, Patient, PatientData, Reading } from '@paincheck/shared/domain/types';
+import type { Dose, DrugCode, Invite, Lang, Patient, PatientData, PatientOverview, Reading } from '@paincheck/shared/domain/types';
 
-export type { Dose, DrugCode, Invite, Lang, Patient, PatientData, Reading };
+export type { Dose, DrugCode, Invite, Lang, Patient, PatientData, PatientOverview, Reading };
 
 export interface StoredSubscription {
   endpoint: string;

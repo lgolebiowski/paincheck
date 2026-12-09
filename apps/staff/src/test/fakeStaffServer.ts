@@ -1,6 +1,6 @@
 import { ApiError } from '@paincheck/shared/api/http';
 import { INVITE_ALPHABET, INVITE_CODE_LENGTH } from '@paincheck/shared/domain/invite';
-import type { Invite, Patient, PatientData } from '@paincheck/shared/domain/types';
+import type { Invite, Patient, PatientData, PatientOverview } from '@paincheck/shared/domain/types';
 import type { StaffApi } from '../api/client';
 
 /** In-memory stand-in for the staff API: checks the key like the server does, with switches for offline and "staff access off". */
@@ -30,12 +30,14 @@ export function createFakeStaffServer(key = 'right-key') {
     state,
     patients,
     invites,
-    /** Patients as the management app would add them: a displayId, or [displayId, description]. */
-    seed(...items: (string | [string, string])[]) {
-      for (const item of items) {
-        const [displayId, description] = typeof item === 'string' ? [item, undefined] : item;
-        patients.push({ id: `seed-${++n}`, displayId, createdAt: (clock += 60_000), ...(description ? { description } : {}) });
-      }
+    /** Patients as the management app would add them: a displayId, or the fields to set. Returns their ids. */
+    seed(...items: (string | { displayId: string; description?: string; bed?: string })[]): string[] {
+      return items.map((item) => {
+        const fields = typeof item === 'string' ? { displayId: item } : item;
+        const id = `seed-${++n}`;
+        patients.push({ id, createdAt: (clock += 60_000), ...fields });
+        return id;
+      });
     },
     /** As if the patient's phone joined. */
     link(id: string) {
@@ -49,7 +51,13 @@ export function createFakeStaffServer(key = 'right-key') {
       return {
         async listPatients() {
           check(given);
-          return [...patients];
+          // Like the server: latest reading and dose, plus the last 24 hours (here: everything, tests use recent times).
+          return patients.map((p): PatientOverview => {
+            const data = histories.get(p.id) ?? { readings: [], doses: [] };
+            const latestReading = data.readings.at(-1);
+            const lastDose = data.doses.at(-1);
+            return { ...p, ...(latestReading ? { latestReading } : {}), ...(lastDose ? { lastDose } : {}), recent: structuredClone(data) };
+          });
         },
         async getHistory(id) {
           check(given);
