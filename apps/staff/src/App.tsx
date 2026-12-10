@@ -8,7 +8,8 @@ import { useSession } from './session/Session';
 export function App() {
   const { api } = useSession();
   return (
-    <div className="phone">
+    // "fit": screens scroll inside the frame, so headers stay put and the Log visit sheet covers exactly the screen.
+    <div className="phone fit">
       {api ? (
         <Routes>
           <Route path="/" element={<Patients />} />

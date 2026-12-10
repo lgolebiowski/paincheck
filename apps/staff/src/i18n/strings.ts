@@ -17,6 +17,14 @@ export interface Strings extends CoreStrings {
     attnTitle: string; attnSub: string; medTitle: string; medSub: string; okTitle: string; okSub: string; noReadings: string;
     bed: string; bedAria: string; minAgo: string; hAgo: string; at: string; noMed: string; aria: string; ariaNone: string;
   };
+  visit: {
+    logCta: string; title: string; sub: string; you: string; change: string; who: string; whoHint: string;
+    givenQ: string; yes: string; no: string; medQ: string; other: string; otherName: string;
+    doseQ: string; dosePh: string; unitLabel: string; routeQ: string; routes: Record<'oral' | 'iv' | 'im' | 'sc', string>;
+    painQ: string; noteQ: string; notePh: string; cancel: string; save: string; saving: string; close: string;
+    saved: string; failed: string; newTag: string; noMed: string; badge: string; atVisit: string;
+    errWho: string; errGiven: string; errMed: string; errOther: string; errDose: string; errRoute: string;
+  };
   invite: {
     title: string; scan: string; orType: string; validUntil: string; linkLabel: string; qrLabel: string;
     noCode: string; create: string; creating: string; again: string; failed: string; gone: string; done: string;
@@ -58,6 +66,18 @@ const en: Strings = {
     okTitle: 'Comfortable', okSub: 'Pain 3 or below', noReadings: 'No readings yet',
     bed: 'Bed {b}', bedAria: ', bed {b}', minAgo: '{m} min ago', hAgo: '{h} h ago', at: 'at {t}', noMed: 'No medication',
     aria: '{name}{bed}, latest pain {p}, {status}. Open pain history.', ariaNone: '{name}{bed}, {status}. Open pain history.',
+  },
+  visit: {
+    logCta: 'Log visit', title: 'Log visit', sub: 'Today at {t}', you: '{staff} {by} (you)', change: 'Change', who: 'Your staff number',
+    whoHint: 'Asked once on this device. Visits you log are marked with it.',
+    givenQ: 'Was medication given?', yes: 'Yes', no: 'No', medQ: 'Which medication?', other: 'Other', otherName: 'Medication name',
+    doseQ: 'How much?', dosePh: 'Amount', unitLabel: 'Unit', routeQ: 'Route', routes: { oral: 'oral', iv: 'IV', im: 'IM', sc: 'subcutaneous' },
+    painQ: 'Pain reported at this visit (optional)', noteQ: 'Notes (optional)', notePh: 'e.g. patient resting, repositioned',
+    cancel: 'Cancel', save: 'Save visit', saving: 'Saving…', close: 'Close',
+    saved: 'Visit saved', failed: 'Could not save the visit. Try again.', newTag: 'New',
+    noMed: 'Visit · no medication', badge: 'V', atVisit: 'Reported at visit',
+    errWho: 'Enter your staff number (letters and digits, up to 16).', errGiven: 'Choose whether medication was given.', errMed: 'Choose the medication.',
+    errOther: 'Enter the medication name.', errDose: 'Enter the amount given.', errRoute: 'Choose the route.',
   },
   invite: {
     title: 'Link phone', scan: 'Ask the patient to scan this with their phone’s camera.',
@@ -114,6 +134,18 @@ const pl: Strings = {
     okTitle: 'Komfort', okSub: 'Ból 3 lub mniej', noReadings: 'Brak odczytów',
     bed: 'Łóżko {b}', bedAria: ', łóżko {b}', minAgo: '{m} min temu', hAgo: '{h} godz. temu', at: 'o {t}', noMed: 'Brak leku',
     aria: '{name}{bed}, ostatni ból {p}, {status}. Otwórz historię bólu.', ariaNone: '{name}{bed}, {status}. Otwórz historię bólu.',
+  },
+  visit: {
+    logCta: 'Dodaj wizytę', title: 'Dodaj wizytę', sub: 'Dziś o {t}', you: '{staff} {by} (Ty)', change: 'Zmień', who: 'Twój numer personelu',
+    whoHint: 'Pytamy raz na tym urządzeniu. Oznaczamy nim zapisane przez Ciebie wizyty.',
+    givenQ: 'Czy podano lek?', yes: 'Tak', no: 'Nie', medQ: 'Jaki lek?', other: 'Inny', otherName: 'Nazwa leku',
+    doseQ: 'Ile?', dosePh: 'Ilość', unitLabel: 'Jednostka', routeQ: 'Droga podania', routes: { oral: 'doustnie', iv: 'dożylnie', im: 'domięśniowo', sc: 'podskórnie' },
+    painQ: 'Ból zgłoszony podczas wizyty (opcjonalnie)', noteQ: 'Uwagi (opcjonalnie)', notePh: 'np. pacjent odpoczywa, zmiana pozycji',
+    cancel: 'Anuluj', save: 'Zapisz wizytę', saving: 'Zapisywanie…', close: 'Zamknij',
+    saved: 'Wizyta zapisana', failed: 'Nie udało się zapisać wizyty. Spróbuj ponownie.', newTag: 'Nowa',
+    noMed: 'Wizyta · bez leku', badge: 'W', atVisit: 'Zgłoszony podczas wizyty',
+    errWho: 'Wpisz swój numer personelu (litery i cyfry, do 16 znaków).', errGiven: 'Zaznacz, czy podano lek.', errMed: 'Wybierz lek.',
+    errOther: 'Wpisz nazwę leku.', errDose: 'Wpisz podaną ilość.', errRoute: 'Wybierz drogę podania.',
   },
   invite: {
     title: 'Połącz telefon', scan: 'Poproś pacjenta o zeskanowanie kodu aparatem telefonu.',

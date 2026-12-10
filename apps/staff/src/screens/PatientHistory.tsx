@@ -3,11 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '@paincheck/shared/api/http';
 import { ACCEPTABLE_MAX, DRUG_COLORS, painCategory, painColors } from '@paincheck/shared/domain/painScale';
 import { computeHistory, type DoseView, type HistoryModel } from '@paincheck/shared/domain/history';
-import type { DrugCode, Patient, PatientData } from '@paincheck/shared/domain/types';
+import type { DrugCode, Patient, PatientData, Reading, VisitNote } from '@paincheck/shared/domain/types';
 import { fill } from '@paincheck/shared/i18n/core';
 import { Header, styles } from '../components/Header';
 import { useLang } from '../i18n/LangContext';
+import { doseName, doseTitle } from '../i18n/doses';
 import type { Strings } from '../i18n/strings';
+import { LogVisit } from './LogVisit';
 import { useStaffApi } from '../session/Session';
 
 const X0 = 28;
@@ -30,7 +32,18 @@ export function PatientHistory() {
   const { id = '' } = useParams();
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [logging, setLogging] = useState(false);
+  /** Timeline entries saved on this screen, tagged "New". */
+  const [newIds, setNewIds] = useState<ReadonlySet<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
   const h = t.history;
+
+  const saved = (visitId: string) => {
+    setLogging(false);
+    setNewIds((ids) => new Set([...ids, visitId, `${visitId}-pain`]));
+    setNotice(t.visit.saved);
+    setAttempt((n) => n + 1); // reload quietly: the screen keeps showing the history until the new copy arrives
+  };
 
   useEffect(() => {
     let alive = true;
@@ -45,7 +58,7 @@ export function PatientHistory() {
 
   return (
     <div style={styles.screen}>
-      <Header title={load.status === 'ready' ? `${h.title} · ${load.patient.displayId}` : h.title} back={{ to: '/', label: t.patients.back }} />
+      <Header title={h.title} back={{ to: '/', label: t.patients.back }} />
       <div style={{ ...styles.body, gap: 16 }}>
         {load.status === 'loading' && <p style={styles.hint}>{t.patients.loading}</p>}
         {load.status === 'gone' && <p role="alert" style={styles.error}>{h.gone}</p>}
@@ -59,11 +72,10 @@ export function PatientHistory() {
           <>
             <div style={{ ...styles.card, display: 'flex', alignItems: 'center', gap: 12 }}>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <span style={{ fontSize: 16, fontWeight: 600 }}>{load.patient.displayId}</span>
-                  {load.patient.bed && <span style={{ fontSize: 13, color: '#525252' }}>{fill(t.ward.bed, { b: load.patient.bed })}</span>}
+                <span style={{ fontSize: 14, lineHeight: '20px', color: '#404040' }}>
+                  <strong style={{ fontSize: 16, color: '#0a0a0a' }}>{load.patient.displayId}</strong>
+                  {[load.patient.bed && fill(t.ward.bed, { b: load.patient.bed }), load.patient.description].filter(Boolean).map((x) => ` · ${x}`).join('')}
                 </span>
-                {load.patient.description && <span style={{ fontSize: 14, color: '#404040' }}>{load.patient.description}</span>}
                 <span style={{ fontSize: 13, color: '#525252' }}>{load.patient.linkedAt ? fill(h.linked, { when: when(load.patient.linkedAt) }) : h.notLinked}</span>
               </span>
               {/* Once the patient's phone has joined, staff can't link another one. */}
@@ -74,17 +86,30 @@ export function PatientHistory() {
                 </Link>
               )}
             </div>
-            <HistoryView data={load.data} t={t} />
+            {notice && <p role="status" style={{ margin: 0, padding: '10px 12px', borderRadius: 10, background: '#dcfce7', color: '#14532d', fontSize: 15, fontWeight: 600 }}>{notice}</p>}
+            <HistoryView data={load.data} t={t} newIds={newIds} />
           </>
         )}
       </div>
+      {load.status === 'ready' && (
+        <div style={{ position: 'sticky', bottom: 0, padding: '12px 16px 16px', background: 'linear-gradient(to top, #fafafa 75%, rgba(250,250,250,0))' }}>
+          <button type="button" onClick={() => { setNotice(null); setLogging(true); }} style={{ ...styles.primary, width: '100%', height: 52, gap: 8 }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14" /><path d="M5 12h14" /></svg>
+            {t.visit.logCta}
+          </button>
+        </div>
+      )}
+      {logging && load.status === 'ready' && <LogVisit patientId={load.patient.id} onClose={() => setLogging(false)} onSaved={saved} />}
     </div>
   );
 }
 
-function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
+const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+
+function HistoryView({ data, t, newIds }: { data: PatientData; t: Strings; newIds: ReadonlySet<string> }) {
   const { lang } = useLang();
   const model = useMemo(() => computeHistory(data), [data]);
+  /** Day filter: 'all' or a day's local midnight. */
   const [dayFilter, setDayFilter] = useState<'all' | number>('all');
   const [hover, setHover] = useState<string | null>(null);
   const h = t.history;
@@ -97,9 +122,52 @@ function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
   const dayLong = (ms: number) => new Date(ms).toLocaleDateString(t.locale, { weekday: 'short', day: 'numeric', month: 'short' });
   const dayTab = (ms: number) => new Date(ms).toLocaleDateString(t.locale, { weekday: 'short', day: 'numeric' });
   const dayShort = (ms: number) => new Date(ms).toLocaleDateString(t.locale, { weekday: 'short' });
-  const drugTitle = (c: DrugCode) => `${t.drugs[c].name} ${t.drugs[c].dose} · ${t.drugs[c].route}`;
+  /** Title for a drug as a whole (effect by medication); listed drugs show their usual dose. */
+  const drugTitle = (c: DrugCode) => (c === 'O' ? t.drugs.O.name : `${t.drugs[c].name} ${t.drugs[c].dose} · ${t.drugs[c].route}`);
 
-  if (model.days.length === 0) return <p style={styles.hint}>{h.empty}</p>;
+  // The timeline also has visits without medication, so its days are the history's days plus any visit days.
+  const visits = data.visits ?? [];
+  const timelineDays = [...new Set([...model.days.map((d) => d.start), ...visits.map((v) => midnight(v.at))])].sort((a, b) => a - b).map((start) => {
+    const day = model.days.find((d) => d.start === start);
+    return { start, readings: day?.readings ?? [], doses: day?.doses ?? [], visits: visits.filter((v) => midnight(v.at) === start) };
+  });
+
+  const timelineSection = (
+      <section aria-labelledby="m-log-title" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2 id="m-log-title" style={{ margin: 0, fontSize: 16, lineHeight: '22px', fontWeight: 600 }}>{h.logTitle}</h2>
+        <div role="group" aria-label={h.dayFilter} className="tabs-scroll">
+          {([{ key: 'all' as const, label: h.all }, ...timelineDays.map((d) => ({ key: d.start, label: dayTab(d.start) }))]).map((tb) => {
+            const on = tb.key === dayFilter;
+            return (
+              <button key={tb.key} type="button" aria-pressed={on} onClick={() => setDayFilter(tb.key)}
+                style={{ flex: 'none', height: 40, padding: '0 14px', borderRadius: 9999, border: `1px solid ${on ? '#171717' : '#e5e5e5'}`, background: on ? '#171717' : '#fff', color: on ? '#fafafa' : '#0a0a0a', fontSize: 14, fontWeight: 600 }}>{tb.label}</button>
+            );
+          })}
+        </div>
+        {timelineDays.map((day) => (dayFilter === 'all' || dayFilter === day.start) && (
+          <div key={day.start} style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12, overflow: 'hidden' }}>
+            <div style={{ padding: '10px 14px', background: '#fafafa', borderBottom: '1px solid #e5e5e5', fontSize: 14, fontWeight: 600 }}>{dayLong(day.start)}</div>
+            {timeline(day.readings, day.doses, day.visits).map((e) => (
+              <div key={e.key} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 14px', borderBottom: '1px solid #f0f0f0', background: e.rowBg }}>
+                <span style={{ flex: 'none', width: 40, paddingTop: 6, fontSize: 13, color: '#525252' }}>{hhmm(e.at)}</span>
+                <span aria-hidden="true" style={{ flex: 'none', width: 32, height: 32, borderRadius: e.radius, background: e.bg, color: e.fg, fontSize: 15, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{e.badge}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, paddingTop: 1 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>
+                    {e.title}
+                    {newIds.has(e.key) && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 600, padding: '1px 8px', borderRadius: 9999, background: '#dbeafe', color: '#1d4ed8', verticalAlign: 'middle' }}>{t.visit.newTag}</span>}
+                  </span>
+                  <span style={{ fontSize: 13, lineHeight: '18px', color: '#525252' }}>{e.sub}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+  );
+
+  if (timelineDays.length === 0) return <p style={styles.hint}>{h.empty}</p>;
+  // Only visits without medication so far: nothing to chart yet.
+  if (model.days.length === 0) return timelineSection;
 
   const nDays = model.days.length;
   const DW = PLOT_W / nDays;
@@ -123,12 +191,12 @@ function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
       const y = yOf(r.level);
       const lines: Tip['lines'] = [];
       if (rv.postDose && rv.postDose.change != null)
-        lines.push({ text: fill(h.tPost, { c: chTxt(rv.postDose.change), drug: t.drugs[rv.postDose.dose.drug].name, t: hhmm(rv.postDose.dose.at) }), color: chCol(rv.postDose.change), weight: 600 });
+        lines.push({ text: fill(h.tPost, { c: chTxt(rv.postDose.change), drug: doseName(rv.postDose.dose, t), t: hhmm(rv.postDose.dose.at) }), color: chCol(rv.postDose.change), weight: 600 });
       if (r.level > ACCEPTABLE_MAX && rv.nextDose)
-        lines.push({ text: fill(h.tNext, { drug: t.drugs[rv.nextDose.dose.drug].name, r: Math.round((rv.nextDose.dose.at - r.at) / 60_000) }), color: '#404040', weight: 400 });
+        lines.push({ text: fill(h.tNext, { drug: doseName(rv.nextDose.dose, t), r: Math.round((rv.nextDose.dose.at - r.at) / 60_000) }), color: '#404040', weight: 400 });
       if (r.level > ACCEPTABLE_MAX && !rv.nextDose) lines.push({ text: h.tNoDose, color: '#b91c1c', weight: 600 });
       if (r.level <= ACCEPTABLE_MAX) lines.push({ text: h.tOk, color: '#15803d', weight: 400 });
-      lines.push({ text: h.tReported, color: '#525252', weight: 400 });
+      lines.push(r.by ? { text: `${t.visit.atVisit} · ${h.staff} ${r.by}`, color: '#525252', weight: 400 } : { text: h.tReported, color: '#525252', weight: 400 });
       const key = `p-${d}-${i}`;
       tips.set(key, { kind: 'point', x, y, when: `${dayLong(day.start)} · ${hhmm(r.at)}`, badge: r.level, bg: col.bg, fg: col.fg, radius: '9999px', title: `${h.pain} ${r.level} · ${t.labels[painCategory(r.level)]}`, lines });
       points.push({ key, x, y, bg: col.bg, aria: `${h.pain} ${r.level}, ${dayLong(day.start)} ${hhmm(r.at)}` });
@@ -142,10 +210,11 @@ function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
       if (dv.before) lines.push({ text: fill(h.tBefore, { p: dv.before.level, t: hhmm(dv.before.at) }), color: '#404040', weight: 400 });
       lines.push(dv.responseMin != null ? { text: fill(h.tResp, { r: dv.responseMin }), color: '#0a0a0a', weight: 600 } : { text: h.tScheduled, color: '#525252', weight: 400 });
       if (dv.after) lines.push({ text: fill(h.tAfter, { p: dv.after.level, c: dv.change == null ? '—' : chTxt(dv.change) }), color: dv.change == null ? '#404040' : chCol(dv.change), weight: 600 });
+      if (dv.dose.note) lines.push({ text: dv.dose.note, color: '#404040', weight: 400 });
       lines.push({ text: h.tConfirmed, color: '#15803d', weight: 400 });
       const key = `d-${d}-${i}`;
-      tips.set(key, { kind: 'dose', x, y: 198, when: `${dayLong(day.start)} · ${hhmm(dv.dose.at)}`, badge: dv.dose.drug, bg: DRUG_COLORS[dv.dose.drug], fg: '#fff', radius: '8px', title: drugTitle(dv.dose.drug), lines });
-      doseMarks.push({ key, x, color: DRUG_COLORS[dv.dose.drug], aria: `${t.drugs[dv.dose.drug].name}, ${dayLong(day.start)} ${hhmm(dv.dose.at)}` });
+      tips.set(key, { kind: 'dose', x, y: 198, when: `${dayLong(day.start)} · ${hhmm(dv.dose.at)}`, badge: dv.dose.drug, bg: DRUG_COLORS[dv.dose.drug], fg: '#fff', radius: '8px', title: doseTitle(dv.dose, t), lines });
+      doseMarks.push({ key, x, color: DRUG_COLORS[dv.dose.drug], aria: `${doseName(dv.dose, t)}, ${dayLong(day.start)} ${hhmm(dv.dose.at)}` });
     });
   });
 
@@ -215,8 +284,8 @@ function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', fontSize: 12, color: '#404040' }}>
             <Legend swatch={{ background: '#dcfce7', border: '1px solid #86efac', borderRadius: 3, width: 12, height: 12 }}>{h.legendOk}</Legend>
-            {(['P', 'M'] as const).map((c) => (
-              <Legend key={c} swatch={{ background: DRUG_COLORS[c], borderRadius: 2, width: 10, height: 10 }}>{t.drugs[c].name} {t.drugs[c].dose}</Legend>
+            {[...new Set(data.doses.map((d) => d.drug))].map((c) => (
+              <Legend key={c} swatch={{ background: DRUG_COLORS[c], borderRadius: 2, width: 10, height: 10 }}>{t.drugs[c].name}</Legend>
             ))}
           </div>
         </section>
@@ -233,43 +302,23 @@ function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
           ))}
         </section>
 
-        <section aria-labelledby="m-log-title" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <h2 id="m-log-title" style={{ margin: 0, fontSize: 16, lineHeight: '22px', fontWeight: 600 }}>{h.logTitle}</h2>
-          <div role="group" aria-label={h.dayFilter} className="tabs-scroll">
-            {([{ key: 'all' as const, label: h.all }, ...model.days.map((d, i) => ({ key: i, label: dayTab(d.start) }))]).map((tb) => {
-              const on = tb.key === dayFilter;
-              return (
-                <button key={tb.key} type="button" aria-pressed={on} onClick={() => setDayFilter(tb.key)}
-                  style={{ flex: 'none', height: 40, padding: '0 14px', borderRadius: 9999, border: `1px solid ${on ? '#171717' : '#e5e5e5'}`, background: on ? '#171717' : '#fff', color: on ? '#fafafa' : '#0a0a0a', fontSize: 14, fontWeight: 600 }}>{tb.label}</button>
-              );
-            })}
-          </div>
-          {model.days.map((day, d) => (dayFilter === 'all' || dayFilter === d) && (
-            <div key={day.start} style={{ background: '#fff', border: '1px solid #e5e5e5', borderRadius: 12, overflow: 'hidden' }}>
-              <div style={{ padding: '10px 14px', background: '#fafafa', borderBottom: '1px solid #e5e5e5', fontSize: 14, fontWeight: 600 }}>{dayLong(day.start)}</div>
-              {timeline(day.readings, day.doses).map((e) => (
-                <div key={e.key} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 14px', borderBottom: '1px solid #f0f0f0', background: e.rowBg }}>
-                  <span style={{ flex: 'none', width: 40, paddingTop: 6, fontSize: 13, color: '#525252' }}>{hhmm(e.at)}</span>
-                  <span aria-hidden="true" style={{ flex: 'none', width: 32, height: 32, borderRadius: e.radius, background: e.bg, color: e.fg, fontSize: 15, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{e.badge}</span>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, paddingTop: 1 }}>
-                    <span style={{ fontSize: 15, fontWeight: 600 }}>{e.title}</span>
-                    <span style={{ fontSize: 13, lineHeight: '18px', color: '#525252' }}>{e.sub}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ))}
-        </section>
+        {timelineSection}
 
     </>
   );
 
-  function timeline(readings: HistoryModel['days'][number]['readings'], doses: DoseView[]) {
+  function timeline(readings: HistoryModel['days'][number]['readings'], doses: DoseView[], dayVisits: VisitNote[]) {
+    const by = (staff: string) => `${h.staff} ${staff}`;
     const ev = [
       ...doses.map((dv) => ({
         key: dv.dose.id, at: dv.dose.at, order: 0, badge: dv.dose.drug as string | number, bg: DRUG_COLORS[dv.dose.drug], fg: '#fff', radius: '8px',
-        rowBg: dv.dose.drug === 'M' ? '#faf5ff' : '#fff', title: drugTitle(dv.dose.drug),
-        sub: `${h.staff} ${dv.dose.by} · ${dv.responseMin != null && dv.before ? fill(h.respAfter, { r: dv.responseMin, p: dv.before.level }) : h.scheduled} · ${h.confirmed}`,
+        rowBg: dv.dose.drug === 'M' ? '#faf5ff' : '#fff', title: doseTitle(dv.dose, t),
+        sub: [by(dv.dose.by), dv.responseMin != null && dv.before ? fill(h.respAfter, { r: dv.responseMin, p: dv.before.level }) : h.scheduled, h.confirmed, dv.dose.note]
+          .filter(Boolean).join(' · '),
+      })),
+      ...dayVisits.map((v) => ({
+        key: v.id, at: v.at, order: 0, badge: t.visit.badge as string | number, bg: '#e5e5e5', fg: '#404040', radius: '8px', rowBg: '#fff',
+        title: t.visit.noMed, sub: [by(v.by), v.note].filter(Boolean).join(' · '),
       })),
       ...readings.map((rv) => {
         const c = painColors(rv.reading.level);
@@ -277,18 +326,23 @@ function HistoryView({ data, t }: { data: PatientData; t: Strings }) {
         return {
           key: rv.reading.id, at: rv.reading.at, order: 1, badge: rv.reading.level as string | number, bg: c.bg, fg: c.fg, radius: '9999px', rowBg: '#fff',
           title: `${h.pain} ${rv.reading.level} · ${t.labels[painCategory(rv.reading.level)]}`,
-          sub: ch != null ? fill(h.afterDose, { c: chTxt(ch) }) : '',
+          sub: [readingSource(rv.reading), ch != null ? fill(h.afterDose, { c: chTxt(ch) }) : ''].filter(Boolean).join(' · '),
         };
       }),
     ];
     return ev.sort((a, b) => a.at - b.at || a.order - b.order);
+  }
+
+  /** Readings staff recorded at a visit say so; the patient's own readings need no label in the timeline. */
+  function readingSource(r: Reading): string {
+    return r.by ? `${t.visit.atVisit} · ${h.staff} ${r.by}` : '';
   }
 }
 
 function spikeText(f: DoseView | null, readingAt: number, t: Strings): string {
   if (!f) return t.history.spikeNoDose;
   return fill(t.history.spikeText, {
-    drug: t.drugs[f.dose.drug].name,
+    drug: doseName(f.dose, t),
     r: Math.round((f.dose.at - readingAt) / 60_000),
     after: f.after ? f.after.level : '—',
   });

@@ -1,6 +1,6 @@
 import { displayIdKey } from '@paincheck/shared/domain/patient';
 import type { DbStore } from './db';
-import type { Dose, Invite, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+import type { Dose, Invite, Patient, PatientData, PendingReminder, Reading, StoredSubscription, VisitNote } from './types';
 
 /**
  * Per-patient storage. Every method is scoped by `patientId`, so one patient can never read or affect another's data.
@@ -36,7 +36,9 @@ export interface Repo {
   /** Idempotent: writing the same reading id again changes nothing. */
   putReading(patientId: string, r: Reading): Promise<void>;
   putDose(patientId: string, d: Dose): Promise<void>;
-  /** Readings and doses ordered by time. */
+  /** Idempotent: writing the same visit id again changes nothing. */
+  putVisit(patientId: string, v: VisitNote): Promise<void>;
+  /** Readings, doses and (when there are any) visits without medication, ordered by time. */
   getData(patientId: string): Promise<PatientData>;
   /** Replaces all of the patient's readings and doses. */
   replaceData(patientId: string, data: PatientData): Promise<void>;
@@ -133,9 +135,15 @@ export function createFileRepo(store: DbStore): Repo & { listAllReminders(): { p
       rec.doses = upsert(rec.doses, d);
       store.save();
     },
+    async putVisit(p, v) {
+      const rec = store.patient(p);
+      rec.visits = upsert(rec.visits ?? [], v);
+      store.save();
+    },
     async getData(p) {
       const rec = store.patient(p);
-      return { readings: [...rec.readings].sort(byAt), doses: [...rec.doses].sort(byAt) };
+      const visits = [...(rec.visits ?? [])].sort(byAt);
+      return { readings: [...rec.readings].sort(byAt), doses: [...rec.doses].sort(byAt), ...(visits.length ? { visits } : {}) };
     },
     async replaceData(p, data) {
       const rec = store.patient(p);

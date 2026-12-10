@@ -6,6 +6,7 @@ import { averageResponseMin, sortWard, wardRow, type WardRow } from '@paincheck/
 import { fill } from '@paincheck/shared/i18n/core';
 import { Header, styles } from '../components/Header';
 import { useLang } from '../i18n/LangContext';
+import { doseShort } from '../i18n/doses';
 import type { Strings } from '../i18n/strings';
 import { useSession, useStaffApi } from '../session/Session';
 
@@ -136,7 +137,7 @@ function Card({ row, now, t, w }: { row: WardRow; now: number; t: Strings; w: St
     : status === 'comfortable' ? [w.okTitle, w.okSub]
     : [patient.linkedAt ? w.noReadings : t.history.notLinked, ''];
   const dose = patient.lastDose;
-  const doseText = dose ? `${t.drugs[dose.drug].name} ${t.drugs[dose.drug].dose} ${fill(w.at, { t: hhmm(dose.at) })}` : w.noMed;
+  const doseText = dose ? `${doseShort(dose, t)} ${fill(w.at, { t: hhmm(dose.at) })}` : w.noMed;
   const bedAria = patient.bed ? fill(w.bedAria, { b: patient.bed }) : '';
   const statusText = sub ? `${title} · ${sub}` : title;
   const aria = latest

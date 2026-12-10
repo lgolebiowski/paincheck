@@ -1,8 +1,8 @@
 import type { DrugCode, Lang, PushPayload } from './types';
 
 const DRUG: Record<Lang, Record<DrugCode, string>> = {
-  en: { P: 'paracetamol', M: 'morphine' },
-  pl: { P: 'paracetamolu', M: 'morfiny' },
+  en: { P: 'paracetamol', M: 'morphine', I: 'ibuprofen', O: 'medication' },
+  pl: { P: 'paracetamolu', M: 'morfiny', I: 'ibuprofenu', O: 'leku' },
 };
 
 /** Builds the localized reminder. `delayMs` is the real dose→reminder delay, so the text never lies about it. */

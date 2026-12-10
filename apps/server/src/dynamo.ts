@@ -4,7 +4,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import type { Repo } from './repo';
 import { displayIdKey } from '@paincheck/shared/domain/patient';
-import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription } from './types';
+import type { Dose, Patient, PatientData, PendingReminder, Reading, StoredSubscription, VisitNote } from './types';
 
 const toPatient = (i: Record<string, unknown>): Patient => ({
   id: i.id as string, displayId: i.displayId as string, createdAt: i.createdAt as number,
@@ -20,6 +20,7 @@ const toPatient = (i: Record<string, unknown>): Patient => ({
  *   P#<patientId> / REM#<id>                  pending reminder (TTL attribute `expiresAt` cleans up leftovers)
  *   P#<patientId> / READ#<at, zero-padded>#<id>  pain reading (sorted by time, idempotent per id)
  *   P#<patientId> / DOSE#<at, zero-padded>#<id>  medication dose
+ *   P#<patientId> / VISIT#<at, zero-padded>#<id> staff visit without medication
  *   PATIENTS / P#<patientId>                  the list of patients (one query lists them all; staff/admin routes only)
  *   DISPLAYID#<key> / DISPLAYID               claims a displayId, so two patients can't share one (written with the patient in one transaction)
  *   INVITE#<code> / INVITE                    unused invite code (`expiresAtMs` is checked; TTL `expiresAt` cleans up)
@@ -32,7 +33,7 @@ const TTL_GRACE_S = 60 * 60;
 export interface VapidKeys { publicKey: string; privateKey: string }
 
 const pkOf = (patientId: string) => `P#${patientId}`;
-const timeKey = (prefix: 'READ' | 'DOSE', at: number, id: string) => `${prefix}#${String(Math.max(0, Math.trunc(at))).padStart(15, '0')}#${id}`;
+const timeKey = (prefix: 'READ' | 'DOSE' | 'VISIT', at: number, id: string) => `${prefix}#${String(Math.max(0, Math.trunc(at))).padStart(15, '0')}#${id}`;
 
 export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Repo & {
   getVapid(): Promise<VapidKeys | null>;
@@ -71,8 +72,15 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
     }
   }
 
-  const readingItem = (p: string, r: Reading) => ({ pk: pkOf(p), sk: timeKey('READ', r.at, r.id), id: r.id, at: r.at, level: r.level });
-  const doseItem = (p: string, d: Dose) => ({ pk: pkOf(p), sk: timeKey('DOSE', d.at, d.id), id: d.id, at: d.at, drug: d.drug, by: d.by });
+  // Optional fields are only written when present (DynamoDB has no use for undefined).
+  const present = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  const readingItem = (p: string, r: Reading) => ({ pk: pkOf(p), sk: timeKey('READ', r.at, r.id), ...present({ id: r.id, at: r.at, level: r.level, by: r.by }) });
+  const doseItem = (p: string, d: Dose) => ({
+    pk: pkOf(p), sk: timeKey('DOSE', d.at, d.id),
+    ...present({ id: d.id, at: d.at, drug: d.drug, by: d.by, amount: d.amount, unit: d.unit, route: d.route, name: d.name, note: d.note }),
+  });
+  const visitItem = (p: string, v: VisitNote) => ({ pk: pkOf(p), sk: timeKey('VISIT', v.at, v.id), ...present({ id: v.id, at: v.at, by: v.by, note: v.note }) });
+  const pick = <K extends string>(i: Record<string, unknown>, keys: K[]) => Object.fromEntries(keys.filter((k) => i[k] !== undefined).map((k) => [k, i[k]]));
 
   const toReminder = (i: Record<string, unknown>): PendingReminder => ({
     id: (i.sk as string).slice('REM#'.length), dueAt: i.dueAt as number, kind: i.kind as PendingReminder['kind'],
@@ -192,11 +200,15 @@ export function createDynamoRepo(db: DynamoDBDocumentClient, table: string): Rep
     async putDose(p, d) {
       await db.send(new PutCommand({ TableName: table, Item: doseItem(p, d) }));
     },
+    async putVisit(p, v) {
+      await db.send(new PutCommand({ TableName: table, Item: visitItem(p, v) }));
+    },
     async getData(p) {
-      const [readings, doses] = await Promise.all([queryPrefix(pkOf(p), 'READ#'), queryPrefix(pkOf(p), 'DOSE#')]);
+      const [readings, doses, visits] = await Promise.all([queryPrefix(pkOf(p), 'READ#'), queryPrefix(pkOf(p), 'DOSE#'), queryPrefix(pkOf(p), 'VISIT#')]);
       return {
-        readings: readings.map((i) => ({ id: i.id as string, at: i.at as number, level: i.level as number })),
-        doses: doses.map((i) => ({ id: i.id as string, at: i.at as number, drug: i.drug as Dose['drug'], by: i.by as string })),
+        readings: readings.map((i) => pick(i, ['id', 'at', 'level', 'by']) as unknown as Reading),
+        doses: doses.map((i) => pick(i, ['id', 'at', 'drug', 'by', 'amount', 'unit', 'route', 'name', 'note']) as unknown as Dose),
+        ...(visits.length ? { visits: visits.map((i) => pick(i, ['id', 'at', 'by', 'note']) as unknown as VisitNote) } : {}),
       } satisfies PatientData;
     },
     async replaceData(p, data) {

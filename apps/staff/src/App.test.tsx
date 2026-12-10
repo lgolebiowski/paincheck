@@ -173,7 +173,8 @@ describe('staff app', () => {
       server.setHistory(id, sampleData());
       view();
       await userEvent.click(await findCard('Bed 12'));
-      expect(await screen.findByRole('heading', { name: 'Pain history · Bed 12' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Pain history' })).toBeInTheDocument();
+      expect(screen.getByText('Bed 12', { selector: 'strong' })).toBeInTheDocument();
       expect(screen.getByText('Average pain')).toBeInTheDocument();
       expect(screen.getByRole('img', { name: /Pain readings from/ })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Timeline' })).toBeInTheDocument();

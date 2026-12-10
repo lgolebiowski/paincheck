@@ -16,7 +16,7 @@ export const CORE_STRINGS: Record<Lang, CoreStrings> = {
     langLabel: 'Language',
     labels: ['No pain', 'Mild', 'Moderate', 'Severe', 'Worst possible'],
     descs: ['no pain', 'mild pain', 'moderate pain', 'severe pain', 'worst possible pain'],
-    drugs: { P: { name: 'Paracetamol', dose: '1 g', route: 'oral' }, M: { name: 'Morphine', dose: '2.5 mg', route: 'IV' } },
+    drugs: { P: { name: 'Paracetamol', dose: '1 g', route: 'oral' }, M: { name: 'Morphine', dose: '2.5 mg', route: 'IV' }, I: { name: 'Ibuprofen', dose: '400 mg', route: 'oral' }, O: { name: 'Other', dose: '', route: '' } },
     doseWord: (n) => `${n} ${n === 1 ? 'dose' : 'doses'}`,
   },
   pl: {
@@ -24,7 +24,7 @@ export const CORE_STRINGS: Record<Lang, CoreStrings> = {
     langLabel: 'Język',
     labels: ['Brak bólu', 'Łagodny', 'Umiarkowany', 'Silny', 'Najgorszy możliwy'],
     descs: ['brak bólu', 'łagodny ból', 'umiarkowany ból', 'silny ból', 'najgorszy możliwy ból'],
-    drugs: { P: { name: 'Paracetamol', dose: '1 g', route: 'doustnie' }, M: { name: 'Morfina', dose: '2,5 mg', route: 'dożylnie' } },
+    drugs: { P: { name: 'Paracetamol', dose: '1 g', route: 'doustnie' }, M: { name: 'Morfina', dose: '2,5 mg', route: 'dożylnie' }, I: { name: 'Ibuprofen', dose: '400 mg', route: 'doustnie' }, O: { name: 'Inny', dose: '', route: '' } },
     doseWord: (n) => {
       if (n === 1) return '1 dawka';
       const a = n % 10;
