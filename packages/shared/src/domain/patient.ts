@@ -1,5 +1,6 @@
 export const MAX_DISPLAY_ID_LENGTH = 40;
 export const MAX_DESCRIPTION_LENGTH = 200;
+export const MAX_BED_LENGTH = 20;
 
 /** Collapses whitespace runs to one space and trims. Null if empty, too long, or containing control or invisible formatting characters (which could make one value look like another). */
 function tidy(x: unknown, max: number): string | null {
@@ -21,6 +22,12 @@ export function parseDisplayId(x: unknown): string | null {
 export function parseDescription(x: unknown): string | undefined | null {
   if (x === undefined || x === null || (typeof x === 'string' && x.trim() === '')) return undefined;
   return tidy(x, MAX_DESCRIPTION_LENGTH);
+}
+
+/** The optional bed (e.g. "12", "4B"): absent or blank means none (`undefined`); otherwise tidied, at most MAX_BED_LENGTH characters. Null if invalid. */
+export function parseBed(x: unknown): string | undefined | null {
+  if (x === undefined || x === null || (typeof x === 'string' && x.trim() === '')) return undefined;
+  return tidy(x, MAX_BED_LENGTH);
 }
 
 /** What makes two displayIds "the same" for uniqueness: case and spacing don't count ("bed 12" = "Bed  12"). */

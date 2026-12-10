@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { normalizeInviteCode } from '@paincheck/shared/domain/invite';
-import { parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
+import { parseVisit } from '@paincheck/shared/domain/visit';
+import { parseBed, parseDescription, parseDisplayId } from '@paincheck/shared/domain/patient';
 import type { PatientsService } from './patients';
 import type { RecordsService } from './records';
 import type { ReminderService } from './reminders';
@@ -99,7 +100,9 @@ export function createRouter(
         if (!displayId) return bad('invalid displayId');
         const description = parseDescription(b.description);
         if (description === null) return bad('invalid description');
-        const added = await patients.add(displayId, description);
+        const bed = parseBed(b.bed);
+        if (bed === null) return bad('invalid bed');
+        const added = await patients.add({ displayId, description, bed });
         return added === 'duplicate' ? { status: 409, body: { error: 'displayId already in use' } } : { status: 201, body: added };
       }
       default: {
@@ -113,20 +116,27 @@ export function createRouter(
     }
   }
 
-  /** Staff routes: the patient list, linking a phone, and a patient's history. Adding and deleting patients is for the management app. */
-  async function staffRoute(route: string, staffKey: string | null): Promise<ApiResponse> {
+  /** Staff routes: the patient list, linking a phone, a patient's history, and logging visits. Adding and deleting patients is for the management app. */
+  async function staffRoute(route: string, body: unknown, staffKey: string | null): Promise<ApiResponse> {
     const refused = await refuse('staff', staffKey, getStaffKey);
     if (refused) return refused;
 
     switch (route) {
       case 'GET /api/staff/patients':
-        return { status: 200, body: { patients: await patients.list() } };
+        return { status: 200, body: { patients: await patients.overview() } };
       default: {
         const history = /^GET \/api\/staff\/patients\/([^/]+)\/history$/.exec(route);
         if (history) {
           const id = history[1]!;
           const found = isPatientId(id) ? await patients.history(id) : null;
           return found ? { status: 200, body: found } : { status: 404, body: { error: 'no such patient' } };
+        }
+        const visit = /^POST \/api\/staff\/patients\/([^/]+)\/visits$/.exec(route);
+        if (visit) {
+          const id = visit[1]!;
+          if (!isPatientId(id) || !(await patients.exists(id))) return { status: 404, body: { error: 'no such patient' } };
+          const input = parseVisit(body);
+          return input ? { status: 201, body: await records.recordVisit(id, input) } : bad('invalid visit');
         }
         const invite = /^POST \/api\/staff\/patients\/([^/]+)\/invite$/.exec(route);
         if (invite) {
@@ -145,7 +155,7 @@ export function createRouter(
     if (route === 'GET /api/push/key') return { status: 200, body: { publicKey: await getPublicKey() } };
     if (!route.includes('/api/')) return { status: 404, body: { error: 'not found' } };
     if (path.startsWith('/api/admin/')) return adminRoute(route, body, adminKey);
-    if (path.startsWith('/api/staff/')) return staffRoute(route, staffKey);
+    if (path.startsWith('/api/staff/')) return staffRoute(route, body, staffKey);
 
     // A phone swaps a single-use invite code for its patient id. Unknown, used and expired codes all get the same answer.
     if (route === 'POST /api/join') {

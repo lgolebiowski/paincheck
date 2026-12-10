@@ -4,7 +4,7 @@ import type { Patient } from '@paincheck/shared/domain/types';
 export interface AdminApi {
   listPatients(): Promise<Patient[]>;
   /** Fails with ApiError 409 if the displayId is already in use. */
-  addPatient(input: { displayId: string; description?: string }): Promise<Patient>;
+  addPatient(input: { displayId: string; bed?: string; description?: string }): Promise<Patient>;
   /** Deletes the patient and all their data. */
   deletePatient(id: string): Promise<void>;
 }

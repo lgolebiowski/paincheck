@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { INVITE_ALPHABET, INVITE_CODE_LENGTH, INVITE_TTL_MS } from '@paincheck/shared/domain/invite';
 import type { Repo } from './repo';
-import type { Invite, Patient, PatientData } from './types';
+import type { Invite, Patient, PatientData, PatientOverview } from './types';
 
 /** A fresh random invite code (about 49 bits). */
 export function newInviteCode(): string {
@@ -30,12 +30,32 @@ export class PatientsService {
   }
 
   /**
-   * Adds a patient; the server picks the id. Inputs must already be validated (see `parseDisplayId`, `parseDescription`).
-   * Returns 'duplicate' if another patient has the same displayId.
+   * Adds a patient; the server picks the id. Inputs must already be validated (see `parseDisplayId`, `parseDescription`,
+   * `parseBed`). Returns 'duplicate' if another patient has the same displayId.
    */
-  async add(displayId: string, description?: string): Promise<Patient | 'duplicate'> {
-    const patient: Patient = { id: this.newId(), displayId, createdAt: this.now(), ...(description ? { description } : {}) };
+  async add(input: { displayId: string; description?: string; bed?: string }): Promise<Patient | 'duplicate'> {
+    const patient: Patient = {
+      id: this.newId(), displayId: input.displayId, createdAt: this.now(),
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.bed ? { bed: input.bed } : {}),
+    };
     return (await this.repo.putPatient(patient)) ? patient : 'duplicate';
+  }
+
+  /** Every patient with their latest reading and dose and the last 24 hours of data, for the staff list. Oldest first. */
+  async overview(): Promise<PatientOverview[]> {
+    const since = this.now() - 24 * 60 * 60_000;
+    return Promise.all((await this.list()).map(async (patient) => {
+      const { readings, doses } = await this.repo.getData(patient.id); // ordered by time
+      const latestReading = readings.at(-1);
+      const lastDose = doses.at(-1);
+      return {
+        ...patient,
+        ...(latestReading ? { latestReading } : {}),
+        ...(lastDose ? { lastDose } : {}),
+        recent: { readings: readings.filter((r) => r.at >= since), doses: doses.filter((d) => d.at >= since) },
+      };
+    }));
   }
 
   /** Deletes the patient and all their data; their phone is unlinked. False if there was no such patient. */

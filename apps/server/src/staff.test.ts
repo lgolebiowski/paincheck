@@ -31,7 +31,7 @@ describe('staff API', () => {
     const p = await addPatient('Bed 1');
     await request(app).post('/api/staff/patients').set(staff).send({ displayId: 'Bed 2' }).expect(404);
     await request(app).delete(`/api/staff/patients/${p.id}`).set(staff).expect(404);
-    expect((await request(app).get('/api/staff/patients').set(staff)).body.patients).toEqual([p]);
+    expect((await request(app).get('/api/staff/patients').set(staff)).body.patients).toEqual([{ ...p, recent: { readings: [], doses: [] } }]);
   });
 
   it('issues invite codes for an existing patient only', async () => {
@@ -118,5 +118,109 @@ describe('patient history for staff', () => {
     const { app } = setupApp();
     await request(app).get(`/api/staff/patients/${UNKNOWN}/history`).set(staff).expect(404);
     await request(app).get('/api/staff/patients/nope/history').set(staff).expect(404);
+  });
+});
+
+describe('staff patient list (overview)', () => {
+  it('gives each patient their latest reading and dose, and only the last 24 hours in full', async () => {
+    const { app, repo, addLinkedPatient, advance } = setupApp();
+    const p = await addLinkedPatient('Patient 1');
+    const DAY = 24 * 60 * 60_000;
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'old', at: NOW, level: 8 }).expect(201);
+    advance(DAY + 60_000);
+    const later = NOW + DAY + 60_000;
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'new', at: later, level: 6 }).expect(201);
+    // There is no staff dose API yet, so the dose goes straight into storage. It is older than 24 hours.
+    const dose = { id: 'd1', at: NOW, drug: 'P' as const, by: '214' }; // 24 h + 1 min before the list is read
+    await repo.putDose(p.id, dose);
+    const list = (await request(app).get('/api/staff/patients').set(staff).expect(200)).body.patients;
+    expect(list).toEqual([expect.objectContaining({
+      id: p.id, latestReading: { id: 'new', at: later, level: 6 }, lastDose: dose,
+      recent: { readings: [{ id: 'new', at: later, level: 6 }], doses: [] },
+    })]);
+  });
+
+  it('the management list never carries pain data', async () => {
+    const { app, addLinkedPatient } = setupApp();
+    const p = await addLinkedPatient('Patient 1');
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'r', at: NOW, level: 6 }).expect(201);
+    const [listed] = (await request(app).get('/api/admin/patients').set({ 'x-admin-key': 'test-admin-key-9876543210' })).body.patients;
+    expect(listed).not.toHaveProperty('latestReading');
+    expect(listed).not.toHaveProperty('recent');
+  });
+});
+
+describe('logging a visit', () => {
+  const visit = (id: string, extra: Record<string, unknown> = {}) => ({ id, by: '108', ...extra });
+
+  it('needs the staff key and an existing patient; a patient id cannot log visits', async () => {
+    const { app, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).send(visit('v1')).expect(401);
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(asPatient(p.id)).send(visit('v1')).expect(401);
+    await request(app).post('/api/staff/patients/11111111-1111-4111-8111-111111111111/visits').set(staff).send(visit('v1')).expect(404);
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff).send({ id: 'v1' }).expect(400);
+  });
+
+  it('medication given: stored as a dose with amount, unit, route and note, at the server time, and its reminder is scheduled', async () => {
+    const { app, repo, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    const res = await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff)
+      .send(visit('v1', { medication: { drug: 'M', amount: '2,5', unit: 'mg', route: 'iv' }, note: 'resting', at: 1 })).expect(201);
+    expect(res.body).toEqual({ id: 'v1', at: NOW });
+    expect((await repo.getData(p.id)).doses).toEqual([{ id: 'v1', at: NOW, drug: 'M', by: '108', amount: 2.5, unit: 'mg', route: 'iv', note: 'resting' }]);
+    expect(await repo.getReminder(p.id, 'dose-v1')).toMatchObject({ kind: 'dose', drug: 'M' });
+  });
+
+  it('other medication keeps its name', async () => {
+    const { app, repo, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff)
+      .send(visit('v1', { medication: { drug: 'O', name: 'Oxycodone', amount: 5, unit: 'mg', route: 'oral' } })).expect(201);
+    expect((await repo.getData(p.id)).doses[0]).toMatchObject({ drug: 'O', name: 'Oxycodone' });
+  });
+
+  it('pain at the visit is a reading marked with the staff number, and cancels pending reminders', async () => {
+    const { app, repo, reminders, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    await reminders.scheduleForDose(p.id, 'P', NOW, 'dose-old');
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff).send(visit('v1', { pain: 4 })).expect(201);
+    const data = await repo.getData(p.id);
+    expect(data.readings).toEqual([{ id: 'v1-pain', at: NOW, level: 4, by: '108' }]);
+    expect(await repo.getReminder(p.id, 'dose-old')).toBeNull();
+    // No medication: the visit itself is kept.
+    expect(data.visits).toEqual([{ id: 'v1', at: NOW, by: '108' }]);
+  });
+
+  it('no medication and no pain: just the visit, with its note', async () => {
+    const { app, repo, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff).send(visit('v1', { note: 'Repositioned patient' })).expect(201);
+    expect(await repo.getData(p.id)).toEqual({ readings: [], doses: [], visits: [{ id: 'v1', at: NOW, by: '108', note: 'Repositioned patient' }] });
+  });
+
+  it('saving the same visit again changes nothing (safe retries)', async () => {
+    const { app, repo, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    const body = visit('v1', { medication: { drug: 'P', amount: 1, unit: 'g', route: 'oral' }, pain: 5 });
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff).send(body).expect(201);
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff).send(body).expect(201);
+    const data = await repo.getData(p.id);
+    expect(data.doses).toHaveLength(1);
+    expect(data.readings).toHaveLength(1);
+  });
+
+  it('the patient’s own reading endpoint cannot pass itself off as staff', async () => {
+    const { app, repo, addLinkedPatient } = setupApp();
+    const p = await addLinkedPatient('Patient 1');
+    await request(app).post('/api/readings').set(asPatient(p.id)).send({ id: 'r1', at: NOW, level: 3, by: '108' }).expect(201);
+    expect((await repo.getData(p.id)).readings[0]).not.toHaveProperty('by');
+  });
+
+  it('visits show in the staff history', async () => {
+    const { app, addPatient } = setupApp();
+    const p = await addPatient('Patient 1');
+    await request(app).post(`/api/staff/patients/${p.id}/visits`).set(staff).send(visit('v1', { note: 'ok' })).expect(201);
+    expect((await request(app).get(`/api/staff/patients/${p.id}/history`).set(staff)).body.data.visits).toEqual([{ id: 'v1', at: NOW, by: '108', note: 'ok' }]);
   });
 });

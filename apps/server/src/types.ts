@@ -1,6 +1,6 @@
-import type { Dose, DrugCode, Invite, Lang, Patient, PatientData, Reading } from '@paincheck/shared/domain/types';
+import type { Dose, DrugCode, Invite, Lang, Patient, PatientData, PatientOverview, Reading, VisitNote } from '@paincheck/shared/domain/types';
 
-export type { Dose, DrugCode, Invite, Lang, Patient, PatientData, Reading };
+export type { Dose, DrugCode, Invite, Lang, Patient, PatientData, PatientOverview, Reading, VisitNote };
 
 export interface StoredSubscription {
   endpoint: string;
@@ -23,6 +23,8 @@ export interface PatientRecord {
   reminders: PendingReminder[];
   readings: Reading[];
   doses: Dose[];
+  /** Staff visits without medication (absent in files written before visits existed). */
+  visits?: VisitNote[];
   /** Set when staff added this patient; only these patients are on the staff list. */
   profile?: Patient;
 }

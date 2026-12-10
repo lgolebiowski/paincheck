@@ -27,4 +27,4 @@ export function painColors(level: PainLevel): { bg: string; fg: string } {
 
 export const PAIN_LEVELS: readonly PainLevel[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-export const DRUG_COLORS = { P: '#1d4ed8', M: '#7e22ce' } as const;
+export const DRUG_COLORS = { P: '#1d4ed8', M: '#7e22ce', I: '#0f766e', O: '#404040' } as const;

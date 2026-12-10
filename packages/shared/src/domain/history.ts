@@ -7,7 +7,7 @@ const BEFORE_WINDOW = 60 * MIN;
 /** The first reading after a dose counts as its effect if within this window. */
 const AFTER_WINDOW = 45 * MIN;
 /** Above-threshold pain is answered if a dose follows within this window. */
-const RESPONSE_WINDOW = 60 * MIN;
+export const RESPONSE_WINDOW = 60 * MIN;
 
 export interface DoseView {
   dose: Dose;
